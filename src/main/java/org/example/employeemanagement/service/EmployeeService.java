@@ -3,6 +3,8 @@ package org.example.employeemanagement.service;
 import org.example.employeemanagement.dto.EmployeeDto;
 import org.example.employeemanagement.entity.Department;
 import org.example.employeemanagement.entity.Employee;
+import org.example.employeemanagement.entity.Role;
+import org.example.employeemanagement.entity.User;
 import org.example.employeemanagement.exception.DuplicateResourceException;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.repository.AttendanceRepository;
@@ -10,6 +12,7 @@ import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,14 +34,22 @@ public class EmployeeService {
         this.attendanceRepository = attendanceRepository;
     }
 
-    public Page<EmployeeDto> getAll(Pageable pageable) {
-        return employeeRepository.findAllWithDetails(pageable).map(this::toDto);
+    public Page<EmployeeDto> getAll(Pageable pageable, User currentUser) {
+        if (currentUser.getRole() == Role.ROLE_ADMIN) {
+            return employeeRepository.findAllWithDetails(pageable).map(this::toDto);
+        }
+        return employeeRepository.findByEmailIgnoreCaseWithDetails(currentUser.getEmail(), pageable)
+                .map(this::toDto);
     }
 
-    public EmployeeDto getById(Long id) {
-        return employeeRepository.findByIdWithDetails(id)
-                .map(this::toDto)
+    public EmployeeDto getById(Long id, User currentUser) {
+        Employee employee = employeeRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", id));
+        if (currentUser.getRole() != Role.ROLE_ADMIN
+                && !employee.getEmail().equalsIgnoreCase(currentUser.getEmail())) {
+            throw new AccessDeniedException("You do not have permission to access another user's details");
+        }
+        return toDto(employee);
     }
 
     @Transactional

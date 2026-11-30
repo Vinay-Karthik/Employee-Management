@@ -84,7 +84,7 @@ class DomainLinkingIntegrationTest {
     }
 
     @Test
-    void registeringUserDoesNotCreateEmployeeAndEmployeesStayIndependent() throws Exception {
+    void nonAdminCanOnlyAccessOwnEmployeeDetailsAndCannotViewOtherUsers() throws Exception {
         mockMvc.perform(post("/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -99,14 +99,31 @@ class DomainLinkingIntegrationTest {
         assertEquals(0, employeeRepository.count());
 
         long deptId = createDepartment("Engineering", "eng");
-        long empId = createEmployee("Alice", "alice@example.com", "2025-01-15", deptId);
+        long aliceEmpId = createEmployee("Alice", "alice@example.com", "2025-01-15", deptId);
+        long bobEmpId = createEmployee("Bob", "bob@example.com", "2025-01-15", deptId);
 
-        mockMvc.perform(get("/employees/" + empId).header(AUTHORIZATION, "Bearer " + adminToken))
+        String aliceToken = loginAndGetToken("alice", "password123");
+
+        // Non-admin GET /employees returns only their own matching employee record.
+        mockMvc.perform(get("/employees").header(AUTHORIZATION, "Bearer " + aliceToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(aliceEmpId))
+                .andExpect(jsonPath("$.content[0].email").value("alice@example.com"));
+
+        // Non-admin GET /employees/{id} succeeds for own record, returns 403 for another user's record.
+        mockMvc.perform(get("/employees/" + aliceEmpId).header(AUTHORIZATION, "Bearer " + aliceToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Alice"))
-                .andExpect(jsonPath("$.departmentCode").value("ENG"))
-                .andExpect(jsonPath("$.userId").doesNotExist())
-                .andExpect(jsonPath("$.username").doesNotExist());
+                .andExpect(jsonPath("$.departmentCode").value("ENG"));
+
+        mockMvc.perform(get("/employees/" + bobEmpId).header(AUTHORIZATION, "Bearer " + aliceToken))
+                .andExpect(status().isForbidden());
+
+        // Admin GET /employees returns all employees.
+        mockMvc.perform(get("/employees").header(AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2));
     }
 
     @Test
@@ -156,7 +173,7 @@ class DomainLinkingIntegrationTest {
     }
 
     @Test
-    void attendanceRequiresEmployeeIdAndEnforcesTimeAndDeleteConstraints() throws Exception {
+    void attendanceEnforcesOwnershipForNonAdminAndTimeAndDeleteConstraints() throws Exception {
         long deptId = createDepartment("Payroll", "PAY");
         long carolId = createEmployee("Carol", "carol.hr@example.com", "2025-02-01", deptId);
         long bobId = createEmployee("Bob", "bob@example.com", "2025-02-01", deptId);
@@ -178,19 +195,19 @@ class DomainLinkingIntegrationTest {
                                 "checkOut", "17:30:00"))))
                 .andExpect(status().isBadRequest());
 
-        // Register a normal employee user without any Employee linkage.
+        // Register Carol as a normal ROLE_EMPLOYEE user matching her employee email.
         mockMvc.perform(post("/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "username", "viewer",
-                                "email", "viewer@example.com",
+                                "username", "carol",
+                                "email", "carol.hr@example.com",
                                 "password", "password123"))))
                 .andExpect(status().isCreated());
-        String viewerToken = loginAndGetToken("viewer", "password123");
+        String carolToken = loginAndGetToken("carol", "password123");
 
-        // Check in both employees.
+        // Carol can check in for herself.
         MvcResult carolAtt = mockMvc.perform(post("/attendance/check-in")
-                        .header(AUTHORIZATION, "Bearer " + viewerToken)
+                        .header(AUTHORIZATION, "Bearer " + carolToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "employeeId", carolId,
@@ -201,8 +218,19 @@ class DomainLinkingIntegrationTest {
                 .andReturn();
         long carolAttId = body(carolAtt).get("id").asLong();
 
+        // Non-admin Carol cannot check in for Bob (403 Forbidden).
         mockMvc.perform(post("/attendance/check-in")
-                        .header(AUTHORIZATION, "Bearer " + viewerToken)
+                        .header(AUTHORIZATION, "Bearer " + carolToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "employeeId", bobId,
+                                "date", "2026-11-30",
+                                "checkIn", "09:15:00"))))
+                .andExpect(status().isForbidden());
+
+        // Admin checks in Bob.
+        MvcResult bobAtt = mockMvc.perform(post("/attendance/check-in")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "employeeId", bobId,
@@ -211,11 +239,13 @@ class DomainLinkingIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.employeeId").value(bobId))
                 .andExpect(jsonPath("$.departmentCode").value("PAY"))
-                .andExpect(jsonPath("$.status").value("LATE"));
+                .andExpect(jsonPath("$.status").value("LATE"))
+                .andReturn();
+        long bobAttId = body(bobAtt).get("id").asLong();
 
         // Duplicate check-in on same date returns 409 Conflict.
         mockMvc.perform(post("/attendance/check-in")
-                        .header(AUTHORIZATION, "Bearer " + viewerToken)
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "employeeId", bobId,
@@ -226,7 +256,7 @@ class DomainLinkingIntegrationTest {
         // Check-out before or equal to check-in triggers IllegalArgumentException.
         ServletException checkOutBeforeEx = assertThrows(ServletException.class, () ->
                 mockMvc.perform(post("/attendance/check-out")
-                        .header(AUTHORIZATION, "Bearer " + viewerToken)
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "employeeId", bobId,
@@ -237,7 +267,7 @@ class DomainLinkingIntegrationTest {
 
         ServletException checkOutEqualEx = assertThrows(ServletException.class, () ->
                 mockMvc.perform(post("/attendance/check-out")
-                        .header(AUTHORIZATION, "Bearer " + viewerToken)
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "employeeId", bobId,
@@ -246,9 +276,18 @@ class DomainLinkingIntegrationTest {
         assertInstanceOf(IllegalArgumentException.class, checkOutEqualEx.getCause());
         assertEquals("Check-out time must be after check-in time", checkOutEqualEx.getCause().getMessage());
 
-        // Valid check-out succeeds.
+        // Non-admin Carol cannot check out for Bob (403 Forbidden), but Admin can.
         mockMvc.perform(post("/attendance/check-out")
-                        .header(AUTHORIZATION, "Bearer " + viewerToken)
+                        .header(AUTHORIZATION, "Bearer " + carolToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "employeeId", bobId,
+                                "date", "2026-11-30",
+                                "checkOut", "17:30:00"))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/attendance/check-out")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "employeeId", bobId,
@@ -258,18 +297,30 @@ class DomainLinkingIntegrationTest {
                 .andExpect(jsonPath("$.checkOut").value("17:30:00"))
                 .andExpect(jsonPath("$.status").value("LATE"));
 
-        // GET /attendance returns all records without user ownership filtering.
-        mockMvc.perform(get("/attendance").header(AUTHORIZATION, "Bearer " + viewerToken))
+        // Non-admin GET /attendance returns only Carol's records; Admin sees all 2.
+        mockMvc.perform(get("/attendance").header(AUTHORIZATION, "Bearer " + carolToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].employeeId").value(carolId));
+
+        mockMvc.perform(get("/attendance").header(AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(2));
 
-        mockMvc.perform(get("/attendance/employee/" + carolId).header(AUTHORIZATION, "Bearer " + viewerToken))
+        // Non-admin can view own attendance, receives 403 for Bob's attendance.
+        mockMvc.perform(get("/attendance/employee/" + carolId).header(AUTHORIZATION, "Bearer " + carolToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1));
 
-        mockMvc.perform(get("/attendance/" + carolAttId).header(AUTHORIZATION, "Bearer " + viewerToken))
+        mockMvc.perform(get("/attendance/employee/" + bobId).header(AUTHORIZATION, "Bearer " + carolToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/attendance/" + carolAttId).header(AUTHORIZATION, "Bearer " + carolToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.employeeId").value(carolId));
+
+        mockMvc.perform(get("/attendance/" + bobAttId).header(AUTHORIZATION, "Bearer " + carolToken))
+                .andExpect(status().isForbidden());
 
         // Cannot delete department with employees or employee with attendance.
         ServletException deleteDeptEx = assertThrows(ServletException.class, () ->

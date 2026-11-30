@@ -7,12 +7,15 @@ import org.example.employeemanagement.entity.Attendance;
 import org.example.employeemanagement.entity.AttendanceStatus;
 import org.example.employeemanagement.entity.Department;
 import org.example.employeemanagement.entity.Employee;
+import org.example.employeemanagement.entity.Role;
+import org.example.employeemanagement.entity.User;
 import org.example.employeemanagement.exception.DuplicateResourceException;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,27 +35,35 @@ public class AttendanceService {
         this.employeeRepository = employeeRepository;
     }
 
-    public Page<AttendanceDto> getAll(Pageable pageable) {
-        return attendanceRepository.findAllWithDetails(pageable).map(this::toDto);
+    @Transactional(readOnly = true)
+    public Page<AttendanceDto> getAll(Pageable pageable, User currentUser) {
+        if (currentUser.getRole() == Role.ROLE_ADMIN) {
+            return attendanceRepository.findAllWithDetails(pageable).map(this::toDto);
+        }
+        return attendanceRepository.findByEmployeeEmailIgnoreCaseWithDetails(currentUser.getEmail(), pageable)
+                .map(this::toDto);
     }
 
-    public Page<AttendanceDto> getByEmployee(Long employeeId, Pageable pageable) {
-        if (!employeeRepository.existsById(employeeId)) {
-            throw new ResourceNotFoundException("Employee", "id", employeeId);
-        }
+    @Transactional(readOnly = true)
+    public Page<AttendanceDto> getByEmployee(Long employeeId, Pageable pageable, User currentUser) {
+        Employee emp = employeeRepository.findById(employeeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", employeeId));
+        checkEmployeeAccess(emp, currentUser);
         return attendanceRepository.findByEmployeeIdWithDetails(employeeId, pageable).map(this::toDto);
     }
 
-    public AttendanceDto getById(Long id) {
+    @Transactional(readOnly = true)
+    public AttendanceDto getById(Long id, User currentUser) {
         Attendance attendance = attendanceRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Attendance", "id", id));
+        checkEmployeeAccess(attendance.getEmployee(), currentUser);
         return toDto(attendance);
     }
 
-    @Transactional
-    public AttendanceDto checkIn(CheckInRequest req) {
+    public AttendanceDto checkIn(CheckInRequest req, User currentUser) {
         Employee emp = employeeRepository.findByIdWithDetails(req.getEmployeeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", req.getEmployeeId()));
+        checkEmployeeAccess(emp, currentUser);
 
         if (attendanceRepository.findByEmployeeIdAndDate(emp.getId(), req.getDate()).isPresent()) {
             throw new DuplicateResourceException("Attendance already recorded for employee on " + req.getDate());
@@ -68,11 +79,10 @@ public class AttendanceService {
         return toDto(attendanceRepository.save(a));
     }
 
-    @Transactional
-    public AttendanceDto checkOut(CheckOutRequest req) {
-        if (!employeeRepository.existsById(req.getEmployeeId())) {
-            throw new ResourceNotFoundException("Employee", "id", req.getEmployeeId());
-        }
+    public AttendanceDto checkOut(CheckOutRequest req, User currentUser) {
+        Employee emp = employeeRepository.findById(req.getEmployeeId())
+                .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", req.getEmployeeId()));
+        checkEmployeeAccess(emp, currentUser);
 
         Attendance a = attendanceRepository.findByEmployeeIdAndDateWithDetails(req.getEmployeeId(), req.getDate())
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -89,12 +99,18 @@ public class AttendanceService {
         return toDto(attendanceRepository.save(a));
     }
 
-    @Transactional
     public void delete(Long id) {
         if (!attendanceRepository.existsById(id)) {
             throw new ResourceNotFoundException("Attendance", "id", id);
         }
         attendanceRepository.deleteById(id);
+    }
+
+    private void checkEmployeeAccess(Employee employee, User currentUser) {
+        if (currentUser.getRole() != Role.ROLE_ADMIN
+                && !employee.getEmail().equalsIgnoreCase(currentUser.getEmail())) {
+            throw new AccessDeniedException("You do not have permission to access another user's attendance");
+        }
     }
 
     private AttendanceDto toDto(Attendance a) {

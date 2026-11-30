@@ -83,8 +83,9 @@ TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
 |---|---|
 | `POST /auth/register`, `POST /auth/login` | Public |
 | `POST /auth/register-admin` | Public for first admin, `ROLE_ADMIN` afterward |
-| `GET /departments/**`, `GET /employees/**`, `GET /attendance/**` | Any authenticated user |
-| `POST /attendance/check-in`, `POST /attendance/check-out` | Any authenticated user |
+| `GET /departments/**` | Any authenticated user |
+| `GET /employees/**`, `GET /attendance/**` | `ROLE_ADMIN` for all records; `ROLE_EMPLOYEE` only for matching email (`403` otherwise) |
+| `POST /attendance/check-in`, `POST /attendance/check-out` | `ROLE_ADMIN` for any employee; `ROLE_EMPLOYEE` only for matching email (`403` otherwise) |
 | `POST /departments/**`, `PUT /departments/**`, `DELETE /departments/**` | `ROLE_ADMIN` |
 | `POST /employees/**`, `PUT /employees/**`, `DELETE /employees/**` | `ROLE_ADMIN` |
 | `DELETE /attendance/{id}` | `ROLE_ADMIN` |

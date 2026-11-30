@@ -357,7 +357,8 @@
                   "value": "name"
                 }
               ]
-            }
+            },
+            "description": "Returns all employees for ROLE_ADMIN, or only the employee matching the authenticated user's email for ROLE_EMPLOYEE."
           },
           "response": []
         },
@@ -375,7 +376,8 @@
                 "employees",
                 "{{employeeId}}"
               ]
-            }
+            },
+            "description": "Returns an employee by ID (ROLE_EMPLOYEE can only access the record matching their own email)."
           },
           "response": []
         },
@@ -478,7 +480,7 @@
                 "check-in"
               ]
             },
-            "description": "Records check-in for the specified employeeId (always required)."
+            "description": "Records check-in for the specified employeeId (ROLE_EMPLOYEE can only check in for their own matching email)."
           },
           "response": []
         },
@@ -511,7 +513,7 @@
                 "check-out"
               ]
             },
-            "description": "Records check-out for the specified employeeId (always required)."
+            "description": "Records check-out for the specified employeeId (ROLE_EMPLOYEE can only check out for their own matching email)."
           },
           "response": []
         },
@@ -543,7 +545,7 @@
                 }
               ]
             },
-            "description": "Returns paginated attendance records."
+            "description": "Returns all attendance records for ROLE_ADMIN, or only the authenticated user's own records for ROLE_EMPLOYEE."
           },
           "response": []
         },
@@ -577,7 +579,7 @@
                 }
               ]
             },
-            "description": "Returns paginated attendance for the specified employeeId."
+            "description": "Returns paginated attendance for the specified employeeId (ROLE_EMPLOYEE can only query their own matching email)."
           },
           "response": []
         },
@@ -596,7 +598,7 @@
                 "{{attendanceId}}"
               ]
             },
-            "description": "Returns a single attendance record."
+            "description": "Returns a single attendance record (ROLE_EMPLOYEE can only access their own matching email)."
           },
           "response": []
         },

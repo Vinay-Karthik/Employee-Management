@@ -19,6 +19,12 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     )
     Page<Employee> findAllWithDetails(Pageable pageable);
 
+    @Query(
+            value = "SELECT e FROM Employee e LEFT JOIN FETCH e.department WHERE LOWER(e.email) = LOWER(:email)",
+            countQuery = "SELECT COUNT(e) FROM Employee e WHERE LOWER(e.email) = LOWER(:email)"
+    )
+    Page<Employee> findByEmailIgnoreCaseWithDetails(@Param("email") String email, Pageable pageable);
+
     @Query("SELECT e FROM Employee e LEFT JOIN FETCH e.department WHERE e.id = :id")
     Optional<Employee> findByIdWithDetails(@Param("id") Long id);
 

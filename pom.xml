@@ -74,6 +74,13 @@
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
 
+        <!-- Bucket4j - token-bucket rate limiting -->
+        <dependency>
+            <groupId>com.bucket4j</groupId>
+            <artifactId>bucket4j_jdk17-core</artifactId>
+            <version>8.23.0</version>
+        </dependency>
+
         <!-- JJWT - JSON Web Token creation and validation -->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>

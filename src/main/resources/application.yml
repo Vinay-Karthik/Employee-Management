@@ -35,12 +35,6 @@ security:
     access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:900000}
     issuer: ${JWT_ISSUER:employee-management}
 
-# Rate limiting (Bucket4j token bucket per minute)
-rate-limit:
-  enabled: ${RATE_LIMIT_ENABLED:true}
-  auth-requests-per-minute: ${RATE_LIMIT_AUTH_PER_MINUTE:20}
-  api-requests-per-minute: ${RATE_LIMIT_API_PER_MINUTE:100}
-
 # Server configuration
 server:
   port: 8080

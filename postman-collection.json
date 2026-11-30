@@ -342,7 +342,7 @@
                 "{{departmentId}}"
               ]
             },
-            "description": "Deletes a department. Returns 409 Conflict if employees are still assigned to it."
+            "description": "Deletes a department (requires no employees assigned to it)."
           }
         }
       ]
@@ -488,7 +488,7 @@
                 "{{employeeId}}"
               ]
             },
-            "description": "Deletes an employee. Returns 409 Conflict if attendance records still exist for this employee."
+            "description": "Deletes an employee (requires no attendance records for this employee)."
           }
         }
       ]
@@ -678,7 +678,8 @@
                   "value": "date,desc"
                 }
               ]
-            }
+            },
+            "description": "Returns all attendance records for ROLE_ADMIN, or only the authenticated employee's own attendance records for ROLE_EMPLOYEE."
           }
         },
         {
@@ -709,7 +710,8 @@
                   "value": "date,desc"
                 }
               ]
-            }
+            },
+            "description": "Returns paginated attendance for the specified employeeId (ROLE_EMPLOYEE can only query their own employeeId)."
           }
         },
         {
@@ -725,7 +727,8 @@
                 "attendance",
                 "{{attendanceId}}"
               ]
-            }
+            },
+            "description": "Returns a single attendance record (ROLE_EMPLOYEE can only access their own records)."
           }
         },
         {

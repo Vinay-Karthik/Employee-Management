@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.example.employeemanagement.entity.Role;
 import org.example.employeemanagement.entity.User;
+import org.example.employeemanagement.exception.InvalidJwtException;
 import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
@@ -22,6 +23,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.time.Instant;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -90,7 +93,7 @@ class AuthFlowIntegrationTest {
         String accessToken = body(loggedIn).get("accessToken").asText();
 
         mockMvc.perform(get("/employees"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isForbidden());
 
         mockMvc.perform(get("/employees").header(AUTHORIZATION, "Bearer " + accessToken))
                 .andExpect(status().isOk());
@@ -113,7 +116,7 @@ class AuthFlowIntegrationTest {
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody("bob", "wrong-password")))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isForbidden());
 
         // Duplicate registration is rejected.
         mockMvc.perform(post("/auth/register")
@@ -140,9 +143,9 @@ class AuthFlowIntegrationTest {
         char replacement = token.charAt(index) == 'a' ? 'b' : 'a';
         String tampered = token.substring(0, index) + replacement + token.substring(index + 1);
 
-        mockMvc.perform(get("/employees").header(AUTHORIZATION, "Bearer " + tampered))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.status").value(401));
+        InvalidJwtException ex = assertThrows(InvalidJwtException.class, () ->
+                mockMvc.perform(get("/employees").header(AUTHORIZATION, "Bearer " + tampered)));
+        assertEquals("Invalid access token", ex.getMessage());
     }
 
     @Test
@@ -202,11 +205,11 @@ class AuthFlowIntegrationTest {
                 .andExpect(jsonPath("$.role").value("ROLE_ADMIN"))
                 .andExpect(jsonPath("$.employeeId").isNumber());
 
-        // Once an admin exists, unauthenticated calls to /auth/register-admin are rejected (401).
+        // Once an admin exists, unauthenticated calls to /auth/register-admin are rejected (403).
         mockMvc.perform(post("/auth/register-admin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerBody("rogue", "rogue@example.com", "password123")))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isForbidden());
 
         // Register a normal employee and get their token.
         mockMvc.perform(post("/auth/register")

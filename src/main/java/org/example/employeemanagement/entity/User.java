@@ -11,7 +11,7 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * Application login account, optionally linked to an {@link Employee} record.
+ * Application login account.
  * Implements {@link UserDetails} so it can be used directly by Spring Security.
  */
 @Entity
@@ -21,7 +21,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@ToString(exclude = {"password", "employee"})
+@ToString(exclude = "password")
 public class User implements UserDetails {
 
     @Id
@@ -48,9 +48,6 @@ public class User implements UserDetails {
     @Column(name = "created_at", nullable = false)
     @Builder.Default
     private Instant createdAt = Instant.now();
-
-    @OneToOne(mappedBy = "user", fetch = FetchType.LAZY)
-    private Employee employee;
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {

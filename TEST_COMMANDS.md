@@ -23,9 +23,9 @@ curl -X POST http://localhost:8080/api/auth/register-admin \
 ```
 
 > Once at least one `ROLE_ADMIN` exists, `POST /auth/register-admin` requires an existing
-> `ROLE_ADMIN` Bearer token (`401` if unauthenticated, `403` for `ROLE_EMPLOYEE`).
+> `ROLE_ADMIN` Bearer token (`403` otherwise).
 
-### Register Employee (creates `ROLE_EMPLOYEE` + linked `Employee`)
+### Register User (`ROLE_EMPLOYEE`)
 
 ```bash
 curl -X POST http://localhost:8080/api/auth/register \
@@ -44,8 +44,7 @@ curl -X POST http://localhost:8080/api/auth/register \
   "id": 2,
   "username": "alice",
   "email": "alice@example.com",
-  "role": "ROLE_EMPLOYEE",
-  "employeeId": 2
+  "role": "ROLE_EMPLOYEE"
 }
 ```
 
@@ -65,8 +64,7 @@ curl -X POST http://localhost:8080/api/auth/login \
   "tokenType": "Bearer",
   "expiresIn": 900,
   "username": "admin",
-  "role": "ROLE_ADMIN",
-  "employeeId": 1
+  "role": "ROLE_ADMIN"
 }
 ```
 
@@ -85,11 +83,10 @@ TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
 |---|---|
 | `POST /auth/register`, `POST /auth/login` | Public |
 | `POST /auth/register-admin` | Public for first admin, `ROLE_ADMIN` afterward |
-| `GET /departments/**`, `GET /employees/**` | Any authenticated user |
+| `GET /departments/**`, `GET /employees/**`, `GET /attendance/**` | Any authenticated user |
+| `POST /attendance/check-in`, `POST /attendance/check-out` | Any authenticated user |
 | `POST /departments/**`, `PUT /departments/**`, `DELETE /departments/**` | `ROLE_ADMIN` |
 | `POST /employees/**`, `PUT /employees/**`, `DELETE /employees/**` | `ROLE_ADMIN` |
-| `POST /attendance/check-in`, `/attendance/check-out` | Own employee (`ROLE_EMPLOYEE`) or any employee (`ROLE_ADMIN`) |
-| `GET /attendance`, `GET /attendance/employee/{id}`, `GET /attendance/{id}` | Own records (`ROLE_EMPLOYEE`) or all records (`ROLE_ADMIN`) |
 | `DELETE /attendance/{id}` | `ROLE_ADMIN` |
 
 ---
@@ -105,21 +102,9 @@ curl -X POST http://localhost:8080/api/departments \
 
 ---
 
-## 2. Assign Employee to Department (or Create Employee)
+## 2. Create or Assign Employee to Department
 
-If the user registered via `/auth/register`, assign their existing employee record to a department without creating a duplicate:
-
-```bash
-curl -X POST http://localhost:8080/api/employees \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "id": 2,
-    "departmentId": 1
-  }'
-```
-
-Or create a new standalone employee directly:
+Create a new employee:
 
 ```bash
 curl -X POST http://localhost:8080/api/employees \
@@ -130,6 +115,18 @@ curl -X POST http://localhost:8080/api/employees \
     "email": "john.doe@example.com",
     "hireDate": "2026-01-15",
     "departmentId": 1
+  }'
+```
+
+Or assign an existing employee (by `id` or `email`) to another department without creating a duplicate:
+
+```bash
+curl -X POST http://localhost:8080/api/employees \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "id": 1,
+    "departmentId": 2
   }'
 ```
 
@@ -144,13 +141,11 @@ curl -X POST http://localhost:8080/api/attendance/check-in \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "employeeId": 2,
+    "employeeId": 1,
     "date": "2026-11-30",
     "checkIn": "08:55:00"
   }'
 ```
-
-*(Linked employees can omit `employeeId` to check in for themselves.)*
 
 ### Check-Out
 
@@ -159,7 +154,7 @@ curl -X POST http://localhost:8080/api/attendance/check-out \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "employeeId": 2,
+    "employeeId": 1,
     "date": "2026-11-30",
     "checkOut": "17:30:00"
   }'
@@ -173,7 +168,7 @@ curl -X POST http://localhost:8080/api/attendance/check-out \
 curl "http://localhost:8080/api/employees?page=0&size=10&sort=name,asc" \
   -H "Authorization: Bearer $TOKEN"
 
-curl "http://localhost:8080/api/attendance/employee/2?page=0&size=10&sort=date,desc" \
+curl "http://localhost:8080/api/attendance/employee/1?page=0&size=10&sort=date,desc" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -212,12 +207,9 @@ CREATE TABLE IF NOT EXISTS employees (
     email         VARCHAR(150) NOT NULL,
     hire_date     DATE         NOT NULL,
     department_id BIGINT       NOT NULL,
-    user_id       BIGINT       NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_employees_email UNIQUE (email),
-    CONSTRAINT uk_employees_user_id UNIQUE (user_id),
-    CONSTRAINT fk_employees_department FOREIGN KEY (department_id) REFERENCES departments (id),
-    CONSTRAINT fk_employees_user FOREIGN KEY (user_id) REFERENCES users (id)
+    CONSTRAINT fk_employees_department FOREIGN KEY (department_id) REFERENCES departments (id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS attendances (

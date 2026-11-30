@@ -76,7 +76,7 @@ class AuthFlowIntegrationTest {
                 .andExpect(jsonPath("$.username").value("alice"))
                 .andExpect(jsonPath("$.email").value("alice@example.com"))
                 .andExpect(jsonPath("$.role").value("ROLE_EMPLOYEE"))
-                .andExpect(jsonPath("$.employeeId").isNumber())
+                .andExpect(jsonPath("$.employeeId").doesNotExist())
                 .andExpect(jsonPath("$.accessToken").doesNotExist());
 
         MvcResult loggedIn = mockMvc.perform(post("/auth/login")
@@ -87,7 +87,7 @@ class AuthFlowIntegrationTest {
                 .andExpect(jsonPath("$.role").value("ROLE_EMPLOYEE"))
                 .andExpect(jsonPath("$.expiresIn").value(900))
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
-                .andExpect(jsonPath("$.employeeId").isNumber())
+                .andExpect(jsonPath("$.employeeId").doesNotExist())
                 .andReturn();
 
         String accessToken = body(loggedIn).get("accessToken").asText();
@@ -203,7 +203,7 @@ class AuthFlowIntegrationTest {
                         .content(registerBody("superadmin", "superadmin@example.com", "adminpass123")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.role").value("ROLE_ADMIN"))
-                .andExpect(jsonPath("$.employeeId").isNumber());
+                .andExpect(jsonPath("$.employeeId").doesNotExist());
 
         // Once an admin exists, unauthenticated calls to /auth/register-admin are rejected (403).
         mockMvc.perform(post("/auth/register-admin")

@@ -23,9 +23,6 @@ public class RegisterRequest {
             message = "Username may only contain letters, digits, dots, underscores and hyphens")
     private String username;
 
-    @Size(max = 100, message = "Name must be at most 100 characters")
-    private String name;
-
     @NotBlank(message = "Email is required")
     @Email(message = "Email should be valid")
     @Size(max = 150, message = "Email must be at most 150 characters")

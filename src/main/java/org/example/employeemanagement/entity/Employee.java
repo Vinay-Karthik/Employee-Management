@@ -14,7 +14,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@ToString(exclude = {"department", "user", "attendances"})
+@ToString(exclude = {"department", "attendances"})
 public class Employee {
 
     @Id
@@ -34,23 +34,9 @@ public class Employee {
     @JoinColumn(name = "department_id", nullable = false)
     private Department department;
 
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", unique = true)
-    private User user;
-
     @OneToMany(mappedBy = "employee", fetch = FetchType.LAZY)
     @Builder.Default
     private List<Attendance> attendances = new ArrayList<>();
-
-    public void linkUser(User user) {
-        if (this.user != null && this.user != user) {
-            this.user.setEmployee(null);
-        }
-        this.user = user;
-        if (user != null) {
-            user.setEmployee(this);
-        }
-    }
 
     @Override
     public boolean equals(Object o) {

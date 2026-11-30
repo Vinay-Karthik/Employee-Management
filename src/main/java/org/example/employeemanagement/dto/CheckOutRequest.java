@@ -18,6 +18,7 @@ import java.time.LocalTime;
 @Builder
 public class CheckOutRequest {
 
+    @NotNull(message = "Employee ID is required")
     @Positive(message = "Employee ID must be positive")
     private Long employeeId;
 

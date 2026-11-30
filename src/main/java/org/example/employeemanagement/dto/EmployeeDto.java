@@ -48,10 +48,4 @@ public class EmployeeDto {
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private String departmentCode;
-
-    @Positive(message = "User ID must be positive")
-    private Long userId;
-
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
-    private String username;
 }

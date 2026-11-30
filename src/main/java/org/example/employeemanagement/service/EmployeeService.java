@@ -80,6 +80,7 @@ public class EmployeeService {
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", id));
 
         String email = normalizeEmail(dto.getEmail());
+
         if (Objects.isNull(dto.getName()) || dto.getName().isBlank()) {
             throw new IllegalArgumentException("Employee name is required");
         }

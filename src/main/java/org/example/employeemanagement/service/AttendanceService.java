@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalTime;
 
 @Service
-@Transactional(readOnly = true)
+@Transactional
 public class AttendanceService {
 
     private static final LocalTime LATE_THRESHOLD = LocalTime.of(9, 0);

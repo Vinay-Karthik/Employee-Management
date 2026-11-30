@@ -93,11 +93,9 @@ public class AuthService {
                 .createdAt(Instant.now())
                 .build();
 
-        try {
+
             user = userRepository.save(user);
-        } catch (DataIntegrityViolationException ex) {
-            throw new DuplicateResourceException("Username or email is already registered");
-        }
+
 
         return toUserResponse(user);
     }

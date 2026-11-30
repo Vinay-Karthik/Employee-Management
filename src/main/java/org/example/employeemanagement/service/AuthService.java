@@ -15,9 +15,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.Locale;
@@ -30,17 +28,13 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
-    private final TransactionTemplate transactionTemplate;
-    private final Object adminBootstrapLock = new Object();
 
     public AuthService(UserRepository userRepository,
                        PasswordEncoder passwordEncoder,
-                       JwtService jwtService,
-                       PlatformTransactionManager transactionManager) {
+                       JwtService jwtService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
-        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     @Transactional
@@ -48,21 +42,18 @@ public class AuthService {
         return createUser(request, Role.ROLE_EMPLOYEE);
     }
 
+    @Transactional
     public UserResponse registerAdmin(RegisterRequest request, User currentUser) {
-        synchronized (adminBootstrapLock) {
-            return transactionTemplate.execute(status -> {
-                if (userRepository.existsByRole(Role.ROLE_ADMIN)) {
-                    if (currentUser == null) {
-                        throw new InsufficientAuthenticationException(
-                                "Admin authentication is required to create additional admins");
-                    }
-                    if (currentUser.getRole() != Role.ROLE_ADMIN) {
-                        throw new AccessDeniedException("Only admins can create another admin account");
-                    }
-                }
-                return createUser(request, Role.ROLE_ADMIN);
-            });
+        if (userRepository.existsByRole(Role.ROLE_ADMIN)) {
+            if (currentUser == null) {
+                throw new InsufficientAuthenticationException(
+                        "Admin authentication is required to create additional admins");
+            }
+            if (currentUser.getRole() != Role.ROLE_ADMIN) {
+                throw new AccessDeniedException("Only admins can create another admin account");
+            }
         }
+        return createUser(request, Role.ROLE_ADMIN);
     }
 
     @Transactional(readOnly = true)

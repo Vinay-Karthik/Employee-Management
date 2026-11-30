@@ -28,7 +28,5 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
 
     boolean existsByDepartmentId(Long departmentId);
 
-    boolean existsByEmailIgnoreCase(String email);
-
     boolean existsByEmailIgnoreCaseAndIdNot(String email, Long id);
 }

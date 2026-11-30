@@ -28,7 +28,6 @@ import java.time.LocalDate;
 import java.util.Locale;
 
 @Service
-@Transactional(readOnly = true)
 public class AuthService {
 
     private static final String TOKEN_TYPE = "Bearer";
@@ -79,7 +78,7 @@ public class AuthService {
         }
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest request) {
         String username = request.getUsername().trim();
         User user = userRepository.findByUsername(username)

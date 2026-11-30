@@ -1,0 +1,51 @@
+package org.example.employeemanagement.controller;
+
+import org.example.employeemanagement.dto.EmployeeDto;
+import org.example.employeemanagement.service.EmployeeService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
+
+@RestController
+@RequestMapping("/employees")
+public class EmployeeController {
+
+    private final EmployeeService employeeService;
+
+    public EmployeeController(EmployeeService employeeService) {
+        this.employeeService = employeeService;
+    }
+
+    @PostMapping
+    public ResponseEntity<EmployeeDto> create(@Valid @RequestBody EmployeeDto dto) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(employeeService.create(dto));
+    }
+
+    @GetMapping
+    public ResponseEntity<Page<EmployeeDto>> getAll(
+            @PageableDefault(page = 0, size = 10, sort = "name") Pageable pageable) {
+        return ResponseEntity.ok(employeeService.getAll(pageable));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<EmployeeDto> getById(@PathVariable @Positive Long id) {
+        return ResponseEntity.ok(employeeService.getById(id));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<EmployeeDto> update(@PathVariable @Positive Long id, @Valid @RequestBody EmployeeDto dto) {
+        return ResponseEntity.ok(employeeService.update(id, dto));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable @Positive Long id) {
+        employeeService.delete(id);
+        return ResponseEntity.noContent().build();
+    }
+}

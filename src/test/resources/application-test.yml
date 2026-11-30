@@ -1,0 +1,21 @@
+# Test profile: in-memory H2 database so tests do not need a running MySQL server.
+spring:
+  datasource:
+    url: jdbc:h2:mem:employee_test;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+
+security:
+  jwt:
+    secret: dGVzdC1zZWNyZXQta2V5LWZvci1qdW5pdC10ZXN0cy0xMjM0NTY3OA==
+    access-expiration-ms: 900000
+    issuer: employee-management-test

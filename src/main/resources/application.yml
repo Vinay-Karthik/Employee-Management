@@ -1,0 +1,57 @@
+# Base configuration shared across all environments
+spring:
+  application:
+    name: Employee-Management
+  profiles:
+    active: local
+
+  # JPA/Hibernate settings (can be overridden in profile-specific files)
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.MySQLDialect
+
+  # Jackson settings for JSON serialization
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+# JWT authentication
+security:
+  jwt:
+    # Base64-encoded HS256 signing key (must decode to at least 32 bytes / 256 bits).
+    # DEV DEFAULT ONLY - override with JWT_SECRET in every real environment.
+    secret: ${JWT_SECRET:ZGV2LW9ubHktc2VjcmV0LWNoYW5nZS1tZS1pbi1wcm9kdWN0aW9uLTEyMzQ1Ng==}
+    access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:900000}
+    issuer: ${JWT_ISSUER:employee-management}
+
+
+
+# Server configuration
+server:
+  port: 8080
+  servlet:
+    context-path: /api
+
+# Actuator endpoints exposure
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+
+# OpenAPI/Swagger configuration
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha

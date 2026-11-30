@@ -1,0 +1,735 @@
+{
+  "info": {
+    "name": "Employee Management API",
+    "description": "Complete API collection for Employee Management System with Departments, Employees, and Attendance",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "opencode"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api",
+      "type": "string"
+    },
+    {
+      "key": "employeeId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "departmentId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "attendanceId",
+      "value": "1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "📁 Employees",
+      "item": [
+        {
+          "name": "Create Employee",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/employees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "employees"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"John Doe\",\n  \"email\": \"john.doe@example.com\",\n  \"hireDate\": \"2024-01-15\",\n  \"departmentId\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Create a new employee\n\n**Response:** 201 Created with EmployeeDto"
+          },
+          "response": []
+        },
+        {
+          "name": "Get All Employees (Paginated)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/employees?page=0&size=10&sort=name,asc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "employees"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                },
+                {
+                  "key": "sort",
+                  "value": "name,asc"
+                }
+              ]
+            },
+            "description": "Get all employees with pagination\n\n**Query Parameters:**\n- page (default: 0)\n- size (default: 10)\n- sort (default: name,asc)\n\n**Response:** 200 OK with Page<EmployeeDto>"
+          },
+          "response": []
+        },
+        {
+          "name": "Search Employees",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/employees/search?name=john&email=john@&departmentId=1&page=0&size=10&sort=name,asc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "employees",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "name",
+                  "value": "john"
+                },
+                {
+                  "key": "email",
+                  "value": "john@"
+                },
+                {
+                  "key": "departmentId",
+                  "value": "1"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                },
+                {
+                  "key": "sort",
+                  "value": "name,asc"
+                }
+              ]
+            },
+            "description": "Search employees by name, email, and/or department\n\n**Query Parameters (all optional):**\n- name: partial match on employee name\n- email: partial match on email\n- departmentId: exact match on department\n- page, size, sort: pagination\n\n**Response:** 200 OK with Page<EmployeeDto>"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Employee by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/employees/{{employeeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "employees",
+                "{{employeeId}}"
+              ]
+            },
+            "description": "Get a single employee by ID\n\n**Path Variable:**\n- id: Employee ID (must be positive)\n\n**Response:** 200 OK with EmployeeDto, 404 if not found"
+          },
+          "response": []
+        },
+        {
+          "name": "Update Employee",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/employees/{{employeeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "employees",
+                "{{employeeId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"John Doe Updated\",\n  \"email\": \"john.doe.updated@example.com\",\n  \"hireDate\": \"2024-01-15\",\n  \"departmentId\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Update an existing employee\n\n**Path Variable:**\n- id: Employee ID (must be positive)\n\n**Response:** 200 OK with updated EmployeeDto, 404 if not found"
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Employee",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/employees/{{employeeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "employees",
+                "{{employeeId}}"
+              ]
+            },
+            "description": "Delete an employee by ID\n\n**Path Variable:**\n- id: Employee ID (must be positive)\n\n**Response:** 204 No Content, 404 if not found"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "📁 Departments",
+      "item": [
+        {
+          "name": "Create Department",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/departments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "departments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Engineering\",\n  \"code\": \"ENG\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Create a new department\n\n**Response:** 201 Created with DepartmentDto"
+          },
+          "response": []
+        },
+        {
+          "name": "Get All Departments (Paginated)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/departments?page=0&size=10&sort=name,asc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "departments"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                },
+                {
+                  "key": "sort",
+                  "value": "name,asc"
+                }
+              ]
+            },
+            "description": "Get all departments with pagination\n\n**Query Parameters:**\n- page (default: 0)\n- size (default: 10)\n- sort (default: name,asc)\n\n**Response:** 200 OK with Page<DepartmentDto>"
+          },
+          "response": []
+        },
+        {
+          "name": "Search Departments",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/departments/search?name=Engineering&code=ENG&page=0&size=10&sort=name,asc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "departments",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "name",
+                  "value": "Engineering"
+                },
+                {
+                  "key": "code",
+                  "value": "ENG"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                },
+                {
+                  "key": "sort",
+                  "value": "name,asc"
+                }
+              ]
+            },
+            "description": "Search departments by name and/or code\n\n**Query Parameters (all optional):**\n- name: partial match on department name\n- code: partial match on department code\n- page, size, sort: pagination\n\n**Response:** 200 OK with Page<DepartmentDto>"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Department by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/departments/{{departmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "departments",
+                "{{departmentId}}"
+              ]
+            },
+            "description": "Get a single department by ID\n\n**Path Variable:**\n- id: Department ID (must be positive)\n\n**Response:** 200 OK with DepartmentDto, 404 if not found"
+          },
+          "response": []
+        },
+        {
+          "name": "Update Department",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/departments/{{departmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "departments",
+                "{{departmentId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Engineering Updated\",\n  \"code\": \"ENGU\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Update an existing department\n\n**Path Variable:**\n- id: Department ID (must be positive)\n\n**Response:** 200 OK with updated DepartmentDto, 404 if not found"
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Department",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/departments/{{departmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "departments",
+                "{{departmentId}}"
+              ]
+            },
+            "description": "Delete a department by ID\n\n**Path Variable:**\n- id: Department ID (must be positive)\n\n**Response:** 204 No Content, 404 if not found"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "📁 Attendance",
+      "item": [
+        {
+          "name": "📂 Check-in / Check-out",
+          "item": [
+            {
+              "name": "Employee Check-in",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/attendance/check-in",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "attendance",
+                    "check-in"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"employeeId\": 1,\n  \"date\": \"2026-11-25\",\n  \"checkIn\": \"08:55\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Employee check-in for a specific date\n\n**Request Body:**\n- employeeId: ID of the employee\n- date: Attendance date (ISO format: YYYY-MM-DD)\n- checkIn: Check-in time (HH:mm format)\n\n**Business Logic:**\n- Status is PRESENT if check-in ≤ 09:00\n- Status is LATE if check-in > 09:00\n- Cannot check-in twice for same employee/date\n\n**Response:** 201 Created with AttendanceDto"
+              },
+              "response": []
+            },
+            {
+              "name": "Employee Check-out",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/attendance/check-out",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "attendance",
+                    "check-out"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"employeeId\": 1,\n  \"date\": \"2026-11-25\",\n  \"checkOut\": \"17:30\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Employee check-out for a specific date\n\n**Request Body:**\n- employeeId: ID of the employee\n- date: Attendance date (ISO format: YYYY-MM-DD)\n- checkOut: Check-out time (HH:mm format)\n\n**Business Logic:**\n- Must have existing check-in record for that employee/date\n- Check-out must be after check-in time\n- Status remains as determined during check-in\n\n**Response:** 200 OK with updated AttendanceDto"
+              },
+              "response": []
+            },
+            {
+              "name": "Mark Employee Absent (Admin/HR)",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/attendance/mark-absent?employeeId=1&date=2026-11-25",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "attendance",
+                    "mark-absent"
+                  ],
+                  "query": [
+                    {
+                      "key": "employeeId",
+                      "value": "1"
+                    },
+                    {
+                      "key": "date",
+                      "value": "2026-11-25"
+                    }
+                  ]
+                },
+                "description": "Mark an employee as absent for a specific date (Admin/HR use case)\n\n**Query Parameters:**\n- employeeId: ID of the employee (must be positive)\n- date: Attendance date (ISO format: YYYY-MM-DD)\n\n**Business Logic:**\n- Creates attendance record with status ABSENT\n- Cannot mark absent if record already exists for that employee/date\n\n**Response:** 201 Created with AttendanceDto"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "📂 Query Attendance",
+          "item": [
+            {
+              "name": "Get All Attendance (Paginated)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/attendance?page=0&size=10&sort=date,desc",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "attendance"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "0"
+                    },
+                    {
+                      "key": "size",
+                      "value": "10"
+                    },
+                    {
+                      "key": "sort",
+                      "value": "date,desc"
+                    }
+                  ]
+                },
+                "description": "Get all attendance records with pagination\n\n**Query Parameters:**\n- page (default: 0)\n- size (default: 10)\n- sort (default: date,desc)\n\n**Response:** 200 OK with Page<AttendanceDto>"
+              },
+              "response": []
+            },
+            {
+              "name": "Get Attendance by Employee (Paginated)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/attendance/employee/{{employeeId}}?page=0&size=10&sort=date,desc",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "attendance",
+                    "employee",
+                    "{{employeeId}}"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "0"
+                    },
+                    {
+                      "key": "size",
+                      "value": "10"
+                    },
+                    {
+                      "key": "sort",
+                      "value": "date,desc"
+                    }
+                  ]
+                },
+                "description": "Get attendance records for a specific employee with pagination\n\n**Path Variable:**\n- employeeId: Employee ID (must be positive)\n\n**Query Parameters:**\n- page (default: 0)\n- size (default: 10)\n- sort (default: date,desc)\n\n**Response:** 200 OK with Page<AttendanceDto>"
+              },
+              "response": []
+            },
+            {
+              "name": "Get Attendance by Date Range",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/attendance/date-range?startDate=2026-11-01&endDate=2026-11-30&page=0&size=10&sort=date,desc",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "attendance",
+                    "date-range"
+                  ],
+                  "query": [
+                    {
+                      "key": "startDate",
+                      "value": "2026-11-01"
+                    },
+                    {
+                      "key": "endDate",
+                      "value": "2026-11-30"
+                    },
+                    {
+                      "key": "page",
+                      "value": "0"
+                    },
+                    {
+                      "key": "size",
+                      "value": "10"
+                    },
+                    {
+                      "key": "sort",
+                      "value": "date,desc"
+                    }
+                  ]
+                },
+                "description": "Get attendance records within a date range\n\n**Query Parameters:**\n- startDate: Start date (ISO format: YYYY-MM-DD) - required\n- endDate: End date (ISO format: YYYY-MM-DD) - required\n- page, size, sort: pagination\n\n**Response:** 200 OK with Page<AttendanceDto>"
+              },
+              "response": []
+            },
+            {
+              "name": "Get Attendance by Employee and Date Range",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/attendance/employee/{{employeeId}}/date-range?startDate=2026-11-01&endDate=2026-11-30&page=0&size=10&sort=date,desc",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "attendance",
+                    "employee",
+                    "{{employeeId}}",
+                    "date-range"
+                  ],
+                  "query": [
+                    {
+                      "key": "startDate",
+                      "value": "2026-11-01"
+                    },
+                    {
+                      "key": "endDate",
+                      "value": "2026-11-30"
+                    },
+                    {
+                      "key": "page",
+                      "value": "0"
+                    },
+                    {
+                      "key": "size",
+                      "value": "10"
+                    },
+                    {
+                      "key": "sort",
+                      "value": "date,desc"
+                    }
+                  ]
+                },
+                "description": "Get attendance records for a specific employee within a date range\n\n**Path Variable:**\n- employeeId: Employee ID (must be positive)\n\n**Query Parameters:**\n- startDate: Start date (ISO format: YYYY-MM-DD) - required\n- endDate: End date (ISO format: YYYY-MM-DD) - required\n- page, size, sort: pagination\n\n**Response:** 200 OK with Page<AttendanceDto>"
+              },
+              "response": []
+            },
+            {
+              "name": "Get Attendance by ID",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/attendance/{{attendanceId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "attendance",
+                    "{{attendanceId}}"
+                  ]
+                },
+                "description": "Get a single attendance record by ID\n\n**Path Variable:**\n- id: Attendance ID (must be positive)\n\n**Response:** 200 OK with AttendanceDto, 404 if not found"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "📂 Admin Operations",
+          "item": [
+            {
+              "name": "Update Attendance (Admin/HR)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/attendance/{{attendanceId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "attendance",
+                    "{{attendanceId}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"employeeId\": 1,\n  \"date\": \"2026-11-25\",\n  \"checkIn\": \"08:55\",\n  \"checkOut\": \"17:30\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Update an attendance record (Admin/HR use case)\n\n**Path Variable:**\n- id: Attendance ID (must be positive)\n\n**Request Body (all optional):**\n- employeeId: Change employee (validates no duplicate)\n- date: Change date (validates no duplicate)\n- checkIn: Update check-in time (recalculates status if changed)\n- checkOut: Update check-out time\n\n**Business Logic:**\n- Validates no duplicate attendance for employee+date\n- Recalculates status (PRESENT/LATE) if check-in time changes\n- Validates check-out is after check-in\n\n**Response:** 200 OK with updated AttendanceDto, 404 if not found"
+              },
+              "response": []
+            },
+            {
+              "name": "Delete Attendance Record",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/attendance/{{attendanceId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "attendance",
+                    "{{attendanceId}}"
+                  ]
+                },
+                "description": "Delete an attendance record by ID\n\n**Path Variable:**\n- id: Attendance ID (must be positive)\n\n**Response:** 204 No Content, 404 if not found"
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "protocolProfileBehavior": {}
+}

@@ -1,10 +1,10 @@
 # Production profile - activates with: --spring.profiles.active=prod
-# Database credentials are provided via environment variables
+# Database credentials and JWT secret MUST be supplied via environment variables
 spring:
   datasource:
     url: ${DB_URL}
-    username: ${DB_USERNAME:root}
-    password: ${DB_PASSWORD:123456}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
     # Connection pool settings (HikariCP defaults are good, but can be tuned)
     hikari:

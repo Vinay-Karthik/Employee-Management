@@ -62,12 +62,6 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- AOP - for aspect-oriented programming -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-aop</artifactId>
-        </dependency>
-
         <!-- Actuator - for monitoring and health checks -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -19,7 +19,9 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -38,17 +40,21 @@ public class AuthService {
     private final DepartmentRepository departmentRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final TransactionTemplate transactionTemplate;
+    private final Object adminBootstrapLock = new Object();
 
     public AuthService(UserRepository userRepository,
                        EmployeeRepository employeeRepository,
                        DepartmentRepository departmentRepository,
                        PasswordEncoder passwordEncoder,
-                       JwtService jwtService) {
+                       JwtService jwtService,
+                       PlatformTransactionManager transactionManager) {
         this.userRepository = userRepository;
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     @Transactional
@@ -56,17 +62,21 @@ public class AuthService {
         return createUserWithEmployee(request, Role.ROLE_EMPLOYEE);
     }
 
-    @Transactional
     public UserResponse registerAdmin(RegisterRequest request, User currentUser) {
-        if (userRepository.existsByRole(Role.ROLE_ADMIN)) {
-            if (currentUser == null) {
-                throw new InsufficientAuthenticationException("Admin authentication is required to create additional admins");
-            }
-            if (currentUser.getRole() != Role.ROLE_ADMIN) {
-                throw new AccessDeniedException("Only admins can create another admin account");
-            }
+        synchronized (adminBootstrapLock) {
+            return transactionTemplate.execute(status -> {
+                if (userRepository.existsByRole(Role.ROLE_ADMIN)) {
+                    if (currentUser == null) {
+                        throw new InsufficientAuthenticationException(
+                                "Admin authentication is required to create additional admins");
+                    }
+                    if (currentUser.getRole() != Role.ROLE_ADMIN) {
+                        throw new AccessDeniedException("Only admins can create another admin account");
+                    }
+                }
+                return createUserWithEmployee(request, Role.ROLE_ADMIN);
+            });
         }
-        return createUserWithEmployee(request, Role.ROLE_ADMIN);
     }
 
     @Transactional
@@ -96,7 +106,7 @@ public class AuthService {
         if (userRepository.existsByUsername(username)) {
             throw new DuplicateResourceException("Username is already taken");
         }
-        if (userRepository.existsByEmail(email)) {
+        if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new DuplicateResourceException("Email is already registered");
         }
 

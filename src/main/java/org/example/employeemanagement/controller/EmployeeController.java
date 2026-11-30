@@ -2,6 +2,7 @@ package org.example.employeemanagement.controller;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.groups.Default;
 import org.example.employeemanagement.dto.EmployeeDto;
 import org.example.employeemanagement.service.EmployeeService;
 import org.springframework.data.domain.Page;
@@ -40,8 +41,9 @@ public class EmployeeController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<EmployeeDto> update(@PathVariable @Positive Long id,
-                                              @Valid @RequestBody EmployeeDto dto) {
+    public ResponseEntity<EmployeeDto> update(
+            @PathVariable @Positive Long id,
+            @Validated({Default.class, EmployeeDto.Update.class}) @RequestBody EmployeeDto dto) {
         return ResponseEntity.ok(employeeService.update(id, dto));
     }
 

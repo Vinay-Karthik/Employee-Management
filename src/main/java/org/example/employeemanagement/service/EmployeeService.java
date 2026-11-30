@@ -58,7 +58,12 @@ public class EmployeeService {
             return assignAndUpdateExistingEmployee(existing, dto, normalizedEmail, dept);
         }
 
-        if (dto.getName() == null || dto.getName().isBlank()) {
+        if (dto.getId() == null && dto.getUserId() != null
+                && isBlank(dto.getName()) && normalizedEmail == null && dto.getHireDate() == null) {
+            throw new ResourceNotFoundException("Employee", "userId", dto.getUserId());
+        }
+
+        if (isBlank(dto.getName())) {
             throw new IllegalArgumentException("Employee name is required when creating a new employee");
         }
         if (normalizedEmail == null) {
@@ -88,10 +93,10 @@ public class EmployeeService {
         Employee e = employeeRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", id));
 
-        if (dto.getName() == null || dto.getName().isBlank()) {
+        String email = normalizeEmail(dto.getEmail());
+        if (isBlank(dto.getName())) {
             throw new IllegalArgumentException("Employee name is required");
         }
-        String email = normalizeEmail(dto.getEmail());
         if (email == null) {
             throw new IllegalArgumentException("Email is required");
         }
@@ -159,7 +164,7 @@ public class EmployeeService {
                                                         Department dept) {
         existing.setDepartment(dept);
 
-        if (dto.getName() != null && !dto.getName().isBlank()) {
+        if (!isBlank(dto.getName())) {
             existing.setName(dto.getName().trim());
         }
         if (normalizedEmail != null && !normalizedEmail.equalsIgnoreCase(existing.getEmail())) {
@@ -179,8 +184,12 @@ public class EmployeeService {
         return toDto(employeeRepository.save(existing));
     }
 
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
     private String normalizeEmail(String email) {
-        if (email == null || email.isBlank()) {
+        if (isBlank(email)) {
             return null;
         }
         return email.trim().toLowerCase(Locale.ROOT);

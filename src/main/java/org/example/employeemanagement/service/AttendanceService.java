@@ -35,21 +35,45 @@ public class AttendanceService {
         this.employeeRepository = employeeRepository;
     }
 
-    public Page<AttendanceDto> getAll(Pageable pageable) {
-        return attendanceRepository.findAllWithDetails(pageable).map(this::toDto);
+    public Page<AttendanceDto> getAll(Pageable pageable, User currentUser) {
+        if (currentUser == null) {
+            throw new AccessDeniedException("Authentication required");
+        }
+        if (currentUser.getRole() == Role.ROLE_ADMIN) {
+            return attendanceRepository.findAllWithDetails(pageable).map(this::toDto);
+        }
+        Employee linkedEmployee = requireLinkedEmployee(currentUser);
+        return attendanceRepository.findByEmployeeIdWithDetails(linkedEmployee.getId(), pageable).map(this::toDto);
     }
 
-    public Page<AttendanceDto> getByEmployee(Long employeeId, Pageable pageable) {
-        if (!employeeRepository.existsById(employeeId)) {
+    public Page<AttendanceDto> getByEmployee(Long employeeId, Pageable pageable, User currentUser) {
+        if (currentUser == null) {
+            throw new AccessDeniedException("Authentication required");
+        }
+        if (currentUser.getRole() != Role.ROLE_ADMIN) {
+            Employee linkedEmployee = requireLinkedEmployee(currentUser);
+            if (!employeeId.equals(linkedEmployee.getId())) {
+                throw new AccessDeniedException("Employees can only view their own attendance records");
+            }
+        } else if (!employeeRepository.existsById(employeeId)) {
             throw new ResourceNotFoundException("Employee", "id", employeeId);
         }
         return attendanceRepository.findByEmployeeIdWithDetails(employeeId, pageable).map(this::toDto);
     }
 
-    public AttendanceDto getById(Long id) {
-        return attendanceRepository.findByIdWithDetails(id)
-                .map(this::toDto)
+    public AttendanceDto getById(Long id, User currentUser) {
+        if (currentUser == null) {
+            throw new AccessDeniedException("Authentication required");
+        }
+        Attendance attendance = attendanceRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Attendance", "id", id));
+        if (currentUser.getRole() != Role.ROLE_ADMIN) {
+            Employee linkedEmployee = requireLinkedEmployee(currentUser);
+            if (!attendance.getEmployee().getId().equals(linkedEmployee.getId())) {
+                throw new AccessDeniedException("Employees can only view their own attendance records");
+            }
+        }
+        return toDto(attendance);
     }
 
     @Transactional
@@ -81,8 +105,8 @@ public class AttendanceService {
         if (a.getCheckOut() != null) {
             throw new DuplicateResourceException("Employee has already checked out on " + req.getDate());
         }
-        if (a.getCheckIn() != null && req.getCheckOut().isBefore(a.getCheckIn())) {
-            throw new IllegalArgumentException("Check-out time cannot be before check-in time");
+        if (a.getCheckIn() != null && !req.getCheckOut().isAfter(a.getCheckIn())) {
+            throw new IllegalArgumentException("Check-out time must be after check-in time");
         }
 
         a.setCheckOut(req.getCheckOut());
@@ -112,15 +136,18 @@ public class AttendanceService {
                     .orElseThrow(() -> new IllegalArgumentException("Employee ID is required"));
         }
 
-        Employee linkedEmployee = employeeRepository.findByUserId(currentUser.getId())
-                .flatMap(emp -> employeeRepository.findByIdWithDetails(emp.getId()))
-                .orElseThrow(() -> new AccessDeniedException("Authenticated user is not linked to an employee record"));
-
+        Employee linkedEmployee = requireLinkedEmployee(currentUser);
         if (requestedEmployeeId != null && !requestedEmployeeId.equals(linkedEmployee.getId())) {
             throw new AccessDeniedException("Employees can only record attendance for themselves");
         }
 
         return linkedEmployee;
+    }
+
+    private Employee requireLinkedEmployee(User currentUser) {
+        return employeeRepository.findByUserId(currentUser.getId())
+                .flatMap(emp -> employeeRepository.findByIdWithDetails(emp.getId()))
+                .orElseThrow(() -> new AccessDeniedException("Authenticated user is not linked to an employee record"));
     }
 
     private AttendanceDto toDto(Attendance a) {

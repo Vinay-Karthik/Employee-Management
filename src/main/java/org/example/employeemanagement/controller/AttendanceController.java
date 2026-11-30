@@ -42,20 +42,23 @@ public class AttendanceController {
 
     @GetMapping
     public ResponseEntity<Page<AttendanceDto>> getAll(
-            @PageableDefault(page = 0, size = 10, sort = "date") Pageable pageable) {
-        return ResponseEntity.ok(attendanceService.getAll(pageable));
+            @PageableDefault(page = 0, size = 10, sort = "date") Pageable pageable,
+            @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(attendanceService.getAll(pageable, currentUser));
     }
 
     @GetMapping("/employee/{employeeId}")
     public ResponseEntity<Page<AttendanceDto>> getByEmployee(
             @PathVariable @Positive Long employeeId,
-            @PageableDefault(page = 0, size = 10, sort = "date") Pageable pageable) {
-        return ResponseEntity.ok(attendanceService.getByEmployee(employeeId, pageable));
+            @PageableDefault(page = 0, size = 10, sort = "date") Pageable pageable,
+            @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(attendanceService.getByEmployee(employeeId, pageable, currentUser));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<AttendanceDto> getById(@PathVariable @Positive Long id) {
-        return ResponseEntity.ok(attendanceService.getById(id));
+    public ResponseEntity<AttendanceDto> getById(@PathVariable @Positive Long id,
+                                                 @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(attendanceService.getById(id, currentUser));
     }
 
     @DeleteMapping("/{id}")

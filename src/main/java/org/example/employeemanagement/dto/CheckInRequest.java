@@ -1,22 +1,29 @@
 package org.example.employeemanagement.dto;
 
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
 import java.time.LocalDate;
 import java.time.LocalTime;
 
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class CheckInRequest {
 
+    @Positive(message = "Employee ID must be positive")
     private Long employeeId;
+
+    @NotNull(message = "Attendance date is required")
     private LocalDate date;
+
+    @NotNull(message = "Check-in time is required")
     private LocalTime checkIn;
-
-    public CheckInRequest() {}
-
-    public Long getEmployeeId() { return employeeId; }
-    public void setEmployeeId(Long employeeId) { this.employeeId = employeeId; }
-
-    public LocalDate getDate() { return date; }
-    public void setDate(LocalDate date) { this.date = date; }
-
-    public LocalTime getCheckIn() { return checkIn; }
-    public void setCheckIn(LocalTime checkIn) { this.checkIn = checkIn; }
 }

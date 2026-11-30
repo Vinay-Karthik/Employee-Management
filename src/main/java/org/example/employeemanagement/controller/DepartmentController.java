@@ -1,5 +1,7 @@
 package org.example.employeemanagement.controller;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import org.example.employeemanagement.dto.DepartmentDto;
 import org.example.employeemanagement.service.DepartmentService;
 import org.springframework.data.domain.Page;
@@ -7,13 +9,12 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
-
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.Positive;
 
 @RestController
 @RequestMapping("/departments")
+@Validated
 public class DepartmentController {
 
     private final DepartmentService departmentService;
@@ -39,7 +40,8 @@ public class DepartmentController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<DepartmentDto> update(@PathVariable @Positive Long id, @Valid @RequestBody DepartmentDto dto) {
+    public ResponseEntity<DepartmentDto> update(@PathVariable @Positive Long id,
+                                                @Valid @RequestBody DepartmentDto dto) {
         return ResponseEntity.ok(departmentService.update(id, dto));
     }
 

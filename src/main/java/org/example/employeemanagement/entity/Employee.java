@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "employees")
@@ -27,7 +29,27 @@ public class Employee {
     @Column(name = "hire_date", nullable = false)
     private LocalDate hireDate;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "department_id", nullable = false)
     private Department department;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", unique = true)
+    private User user;
+
+    @OneToMany(mappedBy = "employee", fetch = FetchType.LAZY)
+    @Builder.Default
+    private List<Attendance> attendances = new ArrayList<>();
+
+    public void linkUser(User user) {
+        if (this.user != null && this.user != user) {
+            this.user.setEmployee(null);
+        }
+        this.user = user;
+        if (user != null) {
+            user.setEmployee(this);
+        }
+    }
+
+
 }

@@ -7,13 +7,13 @@ spring:
 
   # JPA/Hibernate settings (can be overridden in profile-specific files)
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: update
     show-sql: false
     properties:
       hibernate:
         format_sql: true
-        dialect: org.hibernate.dialect.MySQLDialect
 
   # Jackson settings for JSON serialization
   jackson:
@@ -28,8 +28,6 @@ security:
     secret: ${JWT_SECRET:ZGV2LW9ubHktc2VjcmV0LWNoYW5nZS1tZS1pbi1wcm9kdWN0aW9uLTEyMzQ1Ng==}
     access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:900000}
     issuer: ${JWT_ISSUER:employee-management}
-
-
 
 # Server configuration
 server:

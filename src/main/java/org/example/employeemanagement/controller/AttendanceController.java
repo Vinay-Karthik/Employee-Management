@@ -1,21 +1,24 @@
 package org.example.employeemanagement.controller;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import org.example.employeemanagement.dto.AttendanceDto;
 import org.example.employeemanagement.dto.CheckInRequest;
 import org.example.employeemanagement.dto.CheckOutRequest;
+import org.example.employeemanagement.entity.User;
 import org.example.employeemanagement.service.AttendanceService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
-
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.Positive;
 
 @RestController
 @RequestMapping("/attendance")
+@Validated
 public class AttendanceController {
 
     private final AttendanceService attendanceService;
@@ -25,13 +28,16 @@ public class AttendanceController {
     }
 
     @PostMapping("/check-in")
-    public ResponseEntity<AttendanceDto> checkIn(@Valid @RequestBody CheckInRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(attendanceService.checkIn(request));
+    public ResponseEntity<AttendanceDto> checkIn(@Valid @RequestBody CheckInRequest request,
+                                                 @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(attendanceService.checkIn(request, currentUser));
     }
 
     @PostMapping("/check-out")
-    public ResponseEntity<AttendanceDto> checkOut(@Valid @RequestBody CheckOutRequest request) {
-        return ResponseEntity.ok(attendanceService.checkOut(request));
+    public ResponseEntity<AttendanceDto> checkOut(@Valid @RequestBody CheckOutRequest request,
+                                                  @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(attendanceService.checkOut(request, currentUser));
     }
 
     @GetMapping

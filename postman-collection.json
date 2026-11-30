@@ -1,16 +1,215 @@
 {
   "info": {
     "name": "Employee Management API",
-    "description": "Postman collection for Employee Management Spring Boot project",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "_exporter_id": "1"
+    "description": "Postman collection (v2.1.0) for the Employee Management Spring Boot API with JWT authentication, User-Employee linking, Departments, and Attendance tracking.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "departmentId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "employeeId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "attendanceId",
+      "value": "1",
+      "type": "string"
+    }
+  ],
   "item": [
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Register User",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Registers a new ROLE_EMPLOYEE user and returns UserResponse (no JWT). Automatically links or creates an Employee record. Call Login afterward to obtain a Bearer token.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"john_doe\",\n  \"email\": \"john.doe@example.com\",\n  \"password\": \"password123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const response = pm.response.json();",
+                  "  pm.collectionVariables.set('userId', String(response.id));",
+                  "  if (response.employeeId !== null && response.employeeId !== undefined) {",
+                  "    pm.collectionVariables.set('employeeId', String(response.employeeId));",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register Admin (Bootstrap or ADMIN)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register-admin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register-admin"
+              ]
+            },
+            "description": "Creates a ROLE_ADMIN account. Allowed without a token ONLY when no admin exists yet; once an admin exists, requires an existing ROLE_ADMIN Bearer token.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"email\": \"admin@example.com\",\n  \"password\": \"adminpass123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const response = pm.response.json();",
+                  "  pm.collectionVariables.set('userId', String(response.id));",
+                  "  if (response.employeeId !== null && response.employeeId !== undefined) {",
+                  "    pm.collectionVariables.set('employeeId', String(response.employeeId));",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Authenticates with username and password and stores the returned Bearer accessToken (and employeeId if linked).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"john_doe\",\n  \"password\": \"password123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const response = pm.response.json();",
+                  "  pm.collectionVariables.set('accessToken', response.accessToken);",
+                  "  if (response.employeeId !== null && response.employeeId !== undefined) {",
+                  "    pm.collectionVariables.set('employeeId', String(response.employeeId));",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
     {
       "name": "Departments",
       "item": [
         {
-          "name": "Create Department",
+          "name": "Create Department (ADMIN)",
           "request": {
             "method": "POST",
             "header": [
@@ -21,8 +220,12 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/departments",
-              "host": ["{{baseUrl}}"],
-              "path": ["departments"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "departments"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -33,7 +236,21 @@
                 }
               }
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const response = pm.response.json();",
+                  "  pm.collectionVariables.set('departmentId', String(response.id));",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         },
         {
           "name": "Get All Departments",
@@ -41,12 +258,25 @@
             "method": "GET",
             "url": {
               "raw": "{{baseUrl}}/departments?page=0&size=10&sort=name",
-              "host": ["{{baseUrl}}"],
-              "path": ["departments"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "departments"
+              ],
               "query": [
-                { "key": "page", "value": "0" },
-                { "key": "size", "value": "10" },
-                { "key": "sort", "value": "name" }
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                },
+                {
+                  "key": "sort",
+                  "value": "name"
+                }
               ]
             }
           }
@@ -56,14 +286,19 @@
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/departments/1",
-              "host": ["{{baseUrl}}"],
-              "path": ["departments", "1"]
+              "raw": "{{baseUrl}}/departments/{{departmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "departments",
+                "{{departmentId}}"
+              ]
             }
           }
         },
         {
-          "name": "Update Department",
+          "name": "Update Department (ADMIN)",
           "request": {
             "method": "PUT",
             "header": [
@@ -73,9 +308,14 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/departments/1",
-              "host": ["{{baseUrl}}"],
-              "path": ["departments", "1"]
+              "raw": "{{baseUrl}}/departments/{{departmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "departments",
+                "{{departmentId}}"
+              ]
             },
             "body": {
               "mode": "raw",
@@ -89,14 +329,20 @@
           }
         },
         {
-          "name": "Delete Department",
+          "name": "Delete Department (ADMIN)",
           "request": {
             "method": "DELETE",
             "url": {
-              "raw": "{{baseUrl}}/departments/1",
-              "host": ["{{baseUrl}}"],
-              "path": ["departments", "1"]
-            }
+              "raw": "{{baseUrl}}/departments/{{departmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "departments",
+                "{{departmentId}}"
+              ]
+            },
+            "description": "Deletes a department. Returns 409 Conflict if employees are still assigned to it."
           }
         }
       ]
@@ -105,7 +351,7 @@
       "name": "Employees",
       "item": [
         {
-          "name": "Create Employee",
+          "name": "Assign Employee to Department (ADMIN)",
           "request": {
             "method": "POST",
             "header": [
@@ -116,19 +362,41 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/employees",
-              "host": ["{{baseUrl}}"],
-              "path": ["employees"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "employees"
+              ]
             },
+            "description": "Assigns an existing registered employee (matched by id, userId, or email) to the given department without creating a duplicate record. Also creates a new employee if none exists yet and name, email, and hireDate are supplied.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"John Doe\",\n  \"email\": \"john.doe@example.com\",\n  \"hireDate\": \"2024-01-15\",\n  \"departmentId\": 1\n}",
+              "raw": "{\n  \"id\": {{employeeId}},\n  \"departmentId\": {{departmentId}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const response = pm.response.json();",
+                  "  pm.collectionVariables.set('employeeId', String(response.id));",
+                  "  if (response.userId !== null && response.userId !== undefined) {",
+                  "    pm.collectionVariables.set('userId', String(response.userId));",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         },
         {
           "name": "Get All Employees",
@@ -136,12 +404,25 @@
             "method": "GET",
             "url": {
               "raw": "{{baseUrl}}/employees?page=0&size=10&sort=name",
-              "host": ["{{baseUrl}}"],
-              "path": ["employees"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "employees"
+              ],
               "query": [
-                { "key": "page", "value": "0" },
-                { "key": "size", "value": "10" },
-                { "key": "sort", "value": "name" }
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                },
+                {
+                  "key": "sort",
+                  "value": "name"
+                }
               ]
             }
           }
@@ -151,14 +432,19 @@
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/employees/1",
-              "host": ["{{baseUrl}}"],
-              "path": ["employees", "1"]
+              "raw": "{{baseUrl}}/employees/{{employeeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "employees",
+                "{{employeeId}}"
+              ]
             }
           }
         },
         {
-          "name": "Update Employee",
+          "name": "Update Employee (ADMIN)",
           "request": {
             "method": "PUT",
             "header": [
@@ -168,13 +454,18 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/employees/1",
-              "host": ["{{baseUrl}}"],
-              "path": ["employees", "1"]
+              "raw": "{{baseUrl}}/employees/{{employeeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "employees",
+                "{{employeeId}}"
+              ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"John Doe Updated\",\n  \"email\": \"john.updated@example.com\",\n  \"hireDate\": \"2024-01-15\",\n  \"departmentId\": 1\n}",
+              "raw": "{\n  \"name\": \"John Doe Updated\",\n  \"email\": \"john.updated@example.com\",\n  \"hireDate\": \"2025-01-15\",\n  \"departmentId\": {{departmentId}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -184,14 +475,20 @@
           }
         },
         {
-          "name": "Delete Employee",
+          "name": "Delete Employee (ADMIN)",
           "request": {
             "method": "DELETE",
             "url": {
-              "raw": "{{baseUrl}}/employees/1",
-              "host": ["{{baseUrl}}"],
-              "path": ["employees", "1"]
-            }
+              "raw": "{{baseUrl}}/employees/{{employeeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "employees",
+                "{{employeeId}}"
+              ]
+            },
+            "description": "Deletes an employee. Returns 409 Conflict if attendance records still exist for this employee."
           }
         }
       ]
@@ -200,7 +497,7 @@
       "name": "Attendance",
       "item": [
         {
-          "name": "Check In",
+          "name": "Check In (Self)",
           "request": {
             "method": "POST",
             "header": [
@@ -211,22 +508,88 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/attendance/check-in",
-              "host": ["{{baseUrl}}"],
-              "path": ["attendance", "check-in"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "attendance",
+                "check-in"
+              ]
             },
+            "description": "Records check-in for the authenticated linked user (employeeId may be omitted when linked).",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"employeeId\": 1,\n  \"date\": \"2024-12-01\",\n  \"checkIn\": \"08:30:00\"\n}",
+              "raw": "{\n  \"date\": \"2026-11-30\",\n  \"checkIn\": \"08:55:00\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const response = pm.response.json();",
+                  "  pm.collectionVariables.set('attendanceId', String(response.id));",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         },
         {
-          "name": "Check Out",
+          "name": "Check In (By Employee ID - ADMIN)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/attendance/check-in",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "attendance",
+                "check-in"
+              ]
+            },
+            "description": "Records check-in for a specified employeeId (ROLE_ADMIN can specify any employeeId; ROLE_EMPLOYEE can only pass their own).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": {{employeeId}},\n  \"date\": \"2026-11-30\",\n  \"checkIn\": \"09:15:00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const response = pm.response.json();",
+                  "  pm.collectionVariables.set('attendanceId', String(response.id));",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check Out (Self)",
           "request": {
             "method": "POST",
             "header": [
@@ -237,12 +600,50 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/attendance/check-out",
-              "host": ["{{baseUrl}}"],
-              "path": ["attendance", "check-out"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "attendance",
+                "check-out"
+              ]
             },
+            "description": "Records check-out for the authenticated linked user (employeeId may be omitted when linked).",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"employeeId\": 1,\n  \"date\": \"2024-12-01\",\n  \"checkOut\": \"17:30:00\"\n}",
+              "raw": "{\n  \"date\": \"2026-11-30\",\n  \"checkOut\": \"17:30:00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Check Out (By Employee ID - ADMIN)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/attendance/check-out",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "attendance",
+                "check-out"
+              ]
+            },
+            "description": "Records check-out for a specified employeeId (ROLE_ADMIN can specify any employeeId; ROLE_EMPLOYEE can only pass their own).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": {{employeeId}},\n  \"date\": \"2026-11-30\",\n  \"checkOut\": \"17:30:00\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -257,12 +658,25 @@
             "method": "GET",
             "url": {
               "raw": "{{baseUrl}}/attendance?page=0&size=10&sort=date,desc",
-              "host": ["{{baseUrl}}"],
-              "path": ["attendance"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "attendance"
+              ],
               "query": [
-                { "key": "page", "value": "0" },
-                { "key": "size", "value": "10" },
-                { "key": "sort", "value": "date,desc" }
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                },
+                {
+                  "key": "sort",
+                  "value": "date,desc"
+                }
               ]
             }
           }
@@ -272,13 +686,28 @@
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/attendance/employee/1?page=0&size=10&sort=date,desc",
-              "host": ["{{baseUrl}}"],
-              "path": ["attendance", "employee", "1"],
+              "raw": "{{baseUrl}}/attendance/employee/{{employeeId}}?page=0&size=10&sort=date,desc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "attendance",
+                "employee",
+                "{{employeeId}}"
+              ],
               "query": [
-                { "key": "page", "value": "0" },
-                { "key": "size", "value": "10" },
-                { "key": "sort", "value": "date,desc" }
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                },
+                {
+                  "key": "sort",
+                  "value": "date,desc"
+                }
               ]
             }
           }
@@ -288,31 +717,58 @@
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/attendance/1",
-              "host": ["{{baseUrl}}"],
-              "path": ["attendance", "1"]
+              "raw": "{{baseUrl}}/attendance/{{attendanceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "attendance",
+                "{{attendanceId}}"
+              ]
             }
           }
         },
         {
-          "name": "Delete Attendance",
+          "name": "Delete Attendance (ADMIN)",
           "request": {
             "method": "DELETE",
             "url": {
-              "raw": "{{baseUrl}}/attendance/1",
-              "host": ["{{baseUrl}}"],
-              "path": ["attendance", "1"]
+              "raw": "{{baseUrl}}/attendance/{{attendanceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "attendance",
+                "{{attendanceId}}"
+              ]
             }
           }
         }
       ]
-    }
-  ],
-  "variable": [
+    },
     {
-      "key": "baseUrl",
-      "value": "http://localhost:8080",
-      "type": "string"
+      "name": "Actuator",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/actuator/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            }
+          }
+        }
+      ]
     }
   ]
 }

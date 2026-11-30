@@ -4,20 +4,25 @@ import org.example.employeemanagement.dto.auth.AuthResponse;
 import org.example.employeemanagement.dto.auth.LoginRequest;
 import org.example.employeemanagement.dto.auth.RegisterRequest;
 import org.example.employeemanagement.dto.auth.UserResponse;
+import org.example.employeemanagement.entity.Department;
+import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.entity.Role;
 import org.example.employeemanagement.entity.User;
 import org.example.employeemanagement.exception.DuplicateResourceException;
+import org.example.employeemanagement.repository.DepartmentRepository;
+import org.example.employeemanagement.repository.EmployeeRepository;
 import org.example.employeemanagement.repository.UserRepository;
 import org.example.employeemanagement.security.JwtService;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Locale;
 
 @Service
@@ -25,26 +30,68 @@ import java.util.Locale;
 public class AuthService {
 
     private static final String TOKEN_TYPE = "Bearer";
+    private static final String DEFAULT_DEPARTMENT_NAME = "General";
+    private static final String DEFAULT_DEPARTMENT_CODE = "GEN";
 
     private final UserRepository userRepository;
+    private final EmployeeRepository employeeRepository;
+    private final DepartmentRepository departmentRepository;
     private final PasswordEncoder passwordEncoder;
-    private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
 
     public AuthService(UserRepository userRepository,
+                       EmployeeRepository employeeRepository,
+                       DepartmentRepository departmentRepository,
                        PasswordEncoder passwordEncoder,
-                       AuthenticationManager authenticationManager,
                        JwtService jwtService) {
         this.userRepository = userRepository;
+        this.employeeRepository = employeeRepository;
+        this.departmentRepository = departmentRepository;
         this.passwordEncoder = passwordEncoder;
-        this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
     }
 
     @Transactional
-    public AuthResponse register(RegisterRequest request) {
+    public UserResponse register(RegisterRequest request) {
+        return createUserWithEmployee(request, Role.ROLE_EMPLOYEE);
+    }
+
+    @Transactional
+    public UserResponse registerAdmin(RegisterRequest request, User currentUser) {
+        if (userRepository.existsByRole(Role.ROLE_ADMIN)) {
+            if (currentUser == null) {
+                throw new InsufficientAuthenticationException("Admin authentication is required to create additional admins");
+            }
+            if (currentUser.getRole() != Role.ROLE_ADMIN) {
+                throw new AccessDeniedException("Only admins can create another admin account");
+            }
+        }
+        return createUserWithEmployee(request, Role.ROLE_ADMIN);
+    }
+
+    @Transactional
+    public AuthResponse login(LoginRequest request) {
+        String username = request.getUsername().trim();
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new BadCredentialsException("Invalid username or password"));
+
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            throw new BadCredentialsException("Invalid username or password");
+        }
+
+        if (!user.isEnabled()) {
+            throw new BadCredentialsException("User account is disabled");
+        }
+
+        return issueAccessToken(user);
+    }
+
+    private UserResponse createUserWithEmployee(RegisterRequest request, Role role) {
         String username = request.getUsername().trim();
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
+        String employeeName = (request.getName() != null && !request.getName().isBlank())
+                ? request.getName().trim()
+                : username;
 
         if (userRepository.existsByUsername(username)) {
             throw new DuplicateResourceException("Username is already taken");
@@ -57,39 +104,85 @@ public class AuthService {
                 .username(username)
                 .email(email)
                 .password(passwordEncoder.encode(request.getPassword()))
-                .role(Role.ROLE_EMPLOYEE)
+                .role(role)
                 .enabled(true)
                 .createdAt(Instant.now())
                 .build();
 
         try {
-            userRepository.save(user);
+            user = userRepository.save(user);
         } catch (DataIntegrityViolationException ex) {
-            // Handles the race where another request registered the same account first.
             throw new DuplicateResourceException("Username or email is already registered");
         }
 
-        return issueAccessToken(user);
+        Employee employee = linkOrCreateEmployee(user, employeeName, email);
+        return toUserResponse(user, employee.getId());
     }
 
-    @Transactional
-    public AuthResponse login(LoginRequest request) {
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getUsername().trim(), request.getPassword()));
-        User user = (User) authentication.getPrincipal();
-        return issueAccessToken(user);
+    private Employee linkOrCreateEmployee(User user, String employeeName, String email) {
+        Employee existing = employeeRepository.findByEmailIgnoreCase(email).orElse(null);
+        if (existing != null) {
+            if (existing.getUser() != null) {
+                throw new DuplicateResourceException("An employee with this email is already linked to another user");
+            }
+            existing.linkUser(user);
+            return employeeRepository.save(existing);
+        }
+
+        Department defaultDepartment = getOrCreateDefaultDepartment();
+        Employee newEmployee = Employee.builder()
+                .name(employeeName)
+                .email(email)
+                .hireDate(LocalDate.now())
+                .department(defaultDepartment)
+                .build();
+        newEmployee.linkUser(user);
+        return employeeRepository.save(newEmployee);
     }
 
-    public UserResponse me(User user) {
-        return new UserResponse(user.getId(), user.getUsername(), user.getEmail(), user.getRole().name());
+    private Department getOrCreateDefaultDepartment() {
+        return departmentRepository.findByCodeIgnoreCase(DEFAULT_DEPARTMENT_CODE)
+                .orElseGet(() -> {
+                    try {
+                        return departmentRepository.saveAndFlush(Department.builder()
+                                .name(DEFAULT_DEPARTMENT_NAME)
+                                .code(DEFAULT_DEPARTMENT_CODE)
+                                .build());
+                    } catch (DataIntegrityViolationException ex) {
+                        return departmentRepository.findByCodeIgnoreCase(DEFAULT_DEPARTMENT_CODE)
+                                .orElseThrow(() -> ex);
+                    }
+                });
+    }
+
+    private UserResponse toUserResponse(User user, Long employeeId) {
+        return UserResponse.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .email(user.getEmail())
+                .role(user.getRole().name())
+                .employeeId(employeeId)
+                .build();
     }
 
     private AuthResponse issueAccessToken(User user) {
-        return new AuthResponse(
-                jwtService.generateAccessToken(user),
-                TOKEN_TYPE,
-                jwtService.getAccessExpirationSeconds(),
-                user.getUsername(),
-                user.getRole().name());
+        return AuthResponse.builder()
+                .accessToken(jwtService.generateAccessToken(user))
+                .tokenType(TOKEN_TYPE)
+                .expiresIn(jwtService.getAccessExpirationSeconds())
+                .username(user.getUsername())
+                .role(user.getRole().name())
+                .employeeId(resolveEmployeeId(user))
+                .build();
+    }
+
+    private Long resolveEmployeeId(User user) {
+        Employee employee = user.getEmployee();
+        if (employee != null) {
+            return employee.getId();
+        }
+        return employeeRepository.findByUserId(user.getId())
+                .map(Employee::getId)
+                .orElse(null);
     }
 }

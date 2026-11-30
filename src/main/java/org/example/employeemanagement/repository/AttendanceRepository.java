@@ -5,6 +5,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
@@ -15,12 +16,23 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
 
     Optional<Attendance> findByEmployeeIdAndDate(Long employeeId, LocalDate date);
 
-    @Query("SELECT a FROM Attendance a LEFT JOIN FETCH a.employee WHERE a.employee.id = :employeeId")
-    Page<Attendance> findByEmployeeIdWithEmployee(Long employeeId, Pageable pageable);
+    @Query("SELECT a FROM Attendance a LEFT JOIN FETCH a.employee e LEFT JOIN FETCH e.department WHERE e.id = :employeeId AND a.date = :date")
+    Optional<Attendance> findByEmployeeIdAndDateWithDetails(@Param("employeeId") Long employeeId, @Param("date") LocalDate date);
 
-    @Query("SELECT a FROM Attendance a LEFT JOIN FETCH a.employee LEFT JOIN FETCH a.employee.department")
-    Page<Attendance> findAllWithEmployeeAndDepartment(Pageable pageable);
+    @Query(
+            value = "SELECT a FROM Attendance a LEFT JOIN FETCH a.employee e LEFT JOIN FETCH e.department WHERE e.id = :employeeId",
+            countQuery = "SELECT COUNT(a) FROM Attendance a WHERE a.employee.id = :employeeId"
+    )
+    Page<Attendance> findByEmployeeIdWithDetails(@Param("employeeId") Long employeeId, Pageable pageable);
 
-    @Query("SELECT a FROM Attendance a LEFT JOIN FETCH a.employee WHERE a.id = :id")
-    Optional<Attendance> findByIdWithEmployee(Long id);
+    @Query(
+            value = "SELECT a FROM Attendance a LEFT JOIN FETCH a.employee e LEFT JOIN FETCH e.department",
+            countQuery = "SELECT COUNT(a) FROM Attendance a"
+    )
+    Page<Attendance> findAllWithDetails(Pageable pageable);
+
+    @Query("SELECT a FROM Attendance a LEFT JOIN FETCH a.employee e LEFT JOIN FETCH e.department WHERE a.id = :id")
+    Optional<Attendance> findByIdWithDetails(@Param("id") Long id);
+
+    boolean existsByEmployeeId(Long employeeId);
 }

@@ -34,7 +34,7 @@ logging:
   level:
     org.springframework.web: WARN
     org.hibernate.SQL: WARN
-    com.example.employeemanagement: INFO
+    org.example.employeemanagement: INFO
 
 # Actuator - expose only health and info in production
 management:

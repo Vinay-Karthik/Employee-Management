@@ -3,6 +3,9 @@ package org.example.employeemanagement.entity;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Entity
 @Table(name = "departments")
 @Getter
@@ -21,4 +24,8 @@ public class Department {
 
     @Column(name = "code", nullable = false, unique = true, length = 10)
     private String code;
+
+    @OneToMany(mappedBy = "department", fetch = FetchType.LAZY)
+    @Builder.Default
+    private List<Employee> employees = new ArrayList<>();
 }

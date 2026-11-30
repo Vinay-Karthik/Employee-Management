@@ -11,7 +11,7 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * Application login account, stored separately from the payroll {@link Employee} record.
+ * Application login account, optionally linked to an {@link Employee} record.
  * Implements {@link UserDetails} so it can be used directly by Spring Security.
  */
 @Entity
@@ -47,6 +47,9 @@ public class User implements UserDetails {
     @Column(name = "created_at", nullable = false)
     @Builder.Default
     private Instant createdAt = Instant.now();
+
+    @OneToOne(mappedBy = "user", fetch = FetchType.LAZY)
+    private Employee employee;
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {

@@ -2,21 +2,28 @@ package org.example.employeemanagement.service;
 
 import org.example.employeemanagement.dto.DepartmentDto;
 import org.example.employeemanagement.entity.Department;
+import org.example.employeemanagement.exception.DuplicateResourceException;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.repository.DepartmentRepository;
+import org.example.employeemanagement.repository.EmployeeRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Locale;
 
 @Service
 @Transactional(readOnly = true)
 public class DepartmentService {
 
     private final DepartmentRepository departmentRepository;
+    private final EmployeeRepository employeeRepository;
 
-    public DepartmentService(DepartmentRepository departmentRepository) {
+    public DepartmentService(DepartmentRepository departmentRepository,
+                             EmployeeRepository employeeRepository) {
         this.departmentRepository = departmentRepository;
+        this.employeeRepository = employeeRepository;
     }
 
     public Page<DepartmentDto> getAll(Pageable pageable) {
@@ -31,9 +38,20 @@ public class DepartmentService {
 
     @Transactional
     public DepartmentDto create(DepartmentDto dto) {
-        Department d = new Department();
-        d.setName(dto.getName());
-        d.setCode(dto.getCode());
+        String name = dto.getName().trim();
+        String code = dto.getCode().trim().toUpperCase(Locale.ROOT);
+
+        if (departmentRepository.existsByNameIgnoreCase(name)) {
+            throw new DuplicateResourceException("Department name already exists: " + name);
+        }
+        if (departmentRepository.existsByCodeIgnoreCase(code)) {
+            throw new DuplicateResourceException("Department code already exists: " + code);
+        }
+
+        Department d = Department.builder()
+                .name(name)
+                .code(code)
+                .build();
         return toDto(departmentRepository.save(d));
     }
 
@@ -41,17 +59,38 @@ public class DepartmentService {
     public DepartmentDto update(Long id, DepartmentDto dto) {
         Department d = departmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Department", "id", id));
-        d.setName(dto.getName());
-        d.setCode(dto.getCode());
+
+        String name = dto.getName().trim();
+        String code = dto.getCode().trim().toUpperCase(Locale.ROOT);
+
+        if (departmentRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
+            throw new DuplicateResourceException("Department name already exists: " + name);
+        }
+        if (departmentRepository.existsByCodeIgnoreCaseAndIdNot(code, id)) {
+            throw new DuplicateResourceException("Department code already exists: " + code);
+        }
+
+        d.setName(name);
+        d.setCode(code);
         return toDto(departmentRepository.save(d));
     }
 
     @Transactional
     public void delete(Long id) {
+        if (!departmentRepository.existsById(id)) {
+            throw new ResourceNotFoundException("Department", "id", id);
+        }
+        if (employeeRepository.existsByDepartmentId(id)) {
+            throw new IllegalStateException("Cannot delete department with assigned employees");
+        }
         departmentRepository.deleteById(id);
     }
 
     private DepartmentDto toDto(Department d) {
-        return new DepartmentDto(d.getId(), d.getName(), d.getCode());
+        return DepartmentDto.builder()
+                .id(d.getId())
+                .name(d.getName())
+                .code(d.getCode())
+                .build();
     }
 }

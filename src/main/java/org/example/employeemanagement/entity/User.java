@@ -67,4 +67,9 @@ public class User implements UserDetails {
     public boolean isCredentialsNonExpired() {
         return true;
     }
+
+    @Override
+    public String getUsername() {
+        return username;
+    }
 }

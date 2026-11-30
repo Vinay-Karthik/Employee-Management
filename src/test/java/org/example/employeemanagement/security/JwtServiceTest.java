@@ -3,6 +3,7 @@ package org.example.employeemanagement.security;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.security.WeakKeyException;
 import org.example.employeemanagement.entity.Role;
 import org.example.employeemanagement.entity.User;
 import org.junit.jupiter.api.BeforeEach;
@@ -75,7 +76,7 @@ class JwtServiceTest {
 
     @Test
     void rejectsSecretShorterThan256Bits() {
-        assertThrows(IllegalStateException.class,
+        assertThrows(WeakKeyException.class,
                 () -> new JwtService("c2hvcnQ=", ISSUER, 60_000)); // "short"
     }
 }

@@ -12,29 +12,21 @@ import javax.crypto.SecretKey;
 import java.time.Instant;
 import java.util.Date;
 
-/**
- * Creates and validates signed access tokens.
- *
- * <p>Configuration is read directly from {@code security.jwt.*} properties.</p>
- */
 @Service
 public class JwtService {
 
     private final SecretKey signingKey;
     private final String issuer;
-    private final long accessExpirationMs;
+    private final long expirationTime;
 
     public JwtService(@Value("${security.jwt.secret}") String secret,
                       @Value("${security.jwt.issuer:employee-management}") String issuer,
-                      @Value("${security.jwt.access-expiration-ms:900000}") long accessExpirationMs) {
+                      @Value("${security.jwt.access-expiration-ms:900000}") long expirationTime) {
         byte[] keyBytes = Decoders.BASE64.decode(secret);
-        if (keyBytes.length < 32) {
-            throw new IllegalStateException(
-                    "security.jwt.secret must decode to at least 32 bytes (256 bits) for HS256");
-        }
+
         this.signingKey = Keys.hmacShaKeyFor(keyBytes);
         this.issuer = issuer;
-        this.accessExpirationMs = accessExpirationMs;
+        this.expirationTime = expirationTime;
     }
 
     public String generateAccessToken(User user) {
@@ -45,16 +37,12 @@ public class JwtService {
                 .claim("role", user.getRole().name())
                 .issuer(issuer)
                 .issuedAt(Date.from(now))
-                .expiration(Date.from(now.plusMillis(accessExpirationMs)))
+                .expiration(Date.from(now.plusMillis(expirationTime)))
                 .signWith(signingKey, Jwts.SIG.HS256)
                 .compact();
     }
 
-    /**
-     * Verifies the signature, issuer and expiry, returning the token claims.
-     *
-     * @throws io.jsonwebtoken.JwtException when the token is invalid or expired
-     */
+
     public Claims parse(String token) {
         return Jwts.parser()
                 .verifyWith(signingKey)
@@ -65,6 +53,6 @@ public class JwtService {
     }
 
     public long getAccessExpirationSeconds() {
-        return accessExpirationMs / 1000;
+        return expirationTime / 1000;
     }
 }

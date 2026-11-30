@@ -46,12 +46,3 @@ management:
   endpoint:
     health:
       show-details: when-authorized
-
-# OpenAPI/Swagger configuration
-springdoc:
-  api-docs:
-    path: /v3/api-docs
-  swagger-ui:
-    path: /swagger-ui.html
-    operations-sorter: method
-    tags-sorter: alpha

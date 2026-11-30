@@ -102,9 +102,9 @@ curl -X POST http://localhost:8080/api/departments \
 
 ---
 
-## 2. Create or Assign Employee to Department
+## 2. Create & Update Employee
 
-Create a new employee:
+Create a new employee (`name`, `email`, `hireDate`, and `departmentId` are required):
 
 ```bash
 curl -X POST http://localhost:8080/api/employees \
@@ -118,14 +118,16 @@ curl -X POST http://localhost:8080/api/employees \
   }'
 ```
 
-Or assign an existing employee (by `id` or `email`) to another department without creating a duplicate:
+Update an employee (including changing their department):
 
 ```bash
-curl -X POST http://localhost:8080/api/employees \
+curl -X PUT http://localhost:8080/api/employees/1 \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "id": 1,
+    "name": "John Doe",
+    "email": "john.doe@example.com",
+    "hireDate": "2026-01-15",
     "departmentId": 2
   }'
 ```

@@ -14,7 +14,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Locale;
-import java.util.Objects;
 
 @Service
 @Transactional(readOnly = true)
@@ -44,25 +43,13 @@ public class EmployeeService {
 
     @Transactional
     public EmployeeDto create(EmployeeDto dto) {
+        String email = dto.getEmail().trim().toLowerCase(Locale.ROOT);
+        if (employeeRepository.existsByEmailIgnoreCase(email)) {
+            throw new DuplicateResourceException("Employee email already exists: " + email);
+        }
+
         Department dept = departmentRepository.findById(dto.getDepartmentId())
                 .orElseThrow(() -> new ResourceNotFoundException("Department", "id", dto.getDepartmentId()));
-
-        String email = dto.getEmail();
-        Employee existing = findExistingEmployee(dto, email);
-
-        if (Objects.nonNull(existing)) {
-            return assignAndUpdateExistingEmployee(existing, dto, email, dept);
-        }
-
-        if (Objects.isNull(dto.getName()) || dto.getName().isBlank()) {
-            throw new IllegalArgumentException("Employee name is required when creating a new employee");
-        }
-        if (Objects.isNull(email) || email.isBlank()) {
-            throw new IllegalArgumentException("Email is required when creating a new employee");
-        }
-        if (Objects.isNull(dto.getHireDate())) {
-            throw new IllegalArgumentException("Hire date is required when creating a new employee");
-        }
 
         Employee e = Employee.builder()
                 .name(dto.getName().trim())
@@ -79,18 +66,7 @@ public class EmployeeService {
         Employee e = employeeRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", id));
 
-        String email = normalizeEmail(dto.getEmail());
-
-        if (Objects.isNull(dto.getName()) || dto.getName().isBlank()) {
-            throw new IllegalArgumentException("Employee name is required");
-        }
-        if (Objects.isNull(email)) {
-            throw new IllegalArgumentException("Email is required");
-        }
-        if (Objects.isNull(dto.getHireDate())) {
-            throw new IllegalArgumentException("Hire date is required");
-        }
-
+        String email = dto.getEmail().trim().toLowerCase(Locale.ROOT);
         if (employeeRepository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
             throw new DuplicateResourceException("Employee email already exists: " + email);
         }
@@ -117,49 +93,6 @@ public class EmployeeService {
             throw new IllegalStateException("Cannot delete employee with attendance records");
         }
         employeeRepository.deleteById(id);
-    }
-
-    private Employee findExistingEmployee(EmployeeDto dto, String normalizedEmail) {
-        if (Objects.nonNull(dto.getId())) {
-            return employeeRepository.findByIdWithDetails(dto.getId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", dto.getId()));
-        }
-        if (Objects.nonNull(normalizedEmail) && !normalizedEmail.isBlank()) {
-            return employeeRepository.findByEmailIgnoreCase(normalizedEmail)
-                    .flatMap(emp -> employeeRepository.findByIdWithDetails(emp.getId()))
-                    .orElse(null);
-        }
-        return null;
-    }
-
-    private EmployeeDto assignAndUpdateExistingEmployee(Employee existing,
-                                                        EmployeeDto dto,
-                                                        String normalizedEmail,
-                                                        Department dept) {
-        existing.setDepartment(dept);
-
-        if (Objects.nonNull(dto.getName()) && !dto.getName().isBlank()) {
-            existing.setName(dto.getName().trim());
-        }
-        if (Objects.nonNull(normalizedEmail) && !normalizedEmail.isBlank()
-                && !normalizedEmail.equalsIgnoreCase(existing.getEmail())) {
-            if (employeeRepository.existsByEmailIgnoreCaseAndIdNot(normalizedEmail, existing.getId())) {
-                throw new DuplicateResourceException("Employee email already exists: " + normalizedEmail);
-            }
-            existing.setEmail(normalizedEmail);
-        }
-        if (Objects.nonNull(dto.getHireDate())) {
-            existing.setHireDate(dto.getHireDate());
-        }
-
-        return toDto(employeeRepository.save(existing));
-    }
-
-    private String normalizeEmail(String email) {
-        if (Objects.isNull(email) || email.isBlank()) {
-            return null;
-        }
-        return email.trim().toLowerCase(Locale.ROOT);
     }
 
     private EmployeeDto toDto(Employee e) {

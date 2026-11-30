@@ -22,7 +22,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     @Query("SELECT e FROM Employee e LEFT JOIN FETCH e.department WHERE e.id = :id")
     Optional<Employee> findByIdWithDetails(@Param("id") Long id);
 
-    Optional<Employee> findByEmailIgnoreCase(String email);
+    boolean existsByEmailIgnoreCase(String email);
 
     boolean existsByDepartmentId(Long departmentId);
 

@@ -327,55 +327,10 @@
                 "employees"
               ]
             },
-            "description": "Creates a new employee in the given department, or reassigns an existing employee if id or email matches without creating a duplicate.",
+            "description": "Creates a new employee in the given department (name, email, hireDate, and departmentId are required).",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"John Doe\",\n  \"email\": \"john.doe@example.com\",\n  \"hireDate\": \"2025-01-15\",\n  \"departmentId\": {{departmentId}}\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "if (pm.response.code === 201) {",
-                  "  const response = pm.response.json();",
-                  "  pm.collectionVariables.set('employeeId', String(response.id));",
-                  "}"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ]
-        },
-        {
-          "name": "Assign Employee to Department (ADMIN)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/employees",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "employees"
-              ]
-            },
-            "description": "Assigns an existing employee (matched by id or email) to the given department.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"id\": {{employeeId}},\n  \"departmentId\": {{departmentId}}\n}",
               "options": {
                 "raw": {
                   "language": "json"

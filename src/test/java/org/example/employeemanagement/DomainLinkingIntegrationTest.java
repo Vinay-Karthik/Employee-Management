@@ -110,38 +110,47 @@ class DomainLinkingIntegrationTest {
     }
 
     @Test
-    void postEmployeesReassignsExistingEmployeeToDepartmentWithoutCreatingDuplicate() throws Exception {
+    void employeeCreateValidatesRequiredFieldsAndUpdateReassignsDepartment() throws Exception {
         long finDeptId = createDepartment("Finance", "FIN");
         long empId = createEmployee("John Doe", "john.doe@example.com", "2025-01-15", finDeptId);
         assertEquals(1, employeeRepository.count());
 
-        long engDeptId = createDepartment("Engineering", "ENG");
-
-        // Assigning by id + departmentId updates existing employee instead of inserting a duplicate.
+        // Missing required fields on POST /employees fail Bean Validation with 400 Bad Request.
         mockMvc.perform(post("/employees")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "id", empId,
-                                "departmentId", engDeptId))))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(empId))
-                .andExpect(jsonPath("$.departmentId").value(engDeptId))
-                .andExpect(jsonPath("$.departmentCode").value("ENG"));
+                                "departmentId", finDeptId))))
+                .andExpect(status().isBadRequest());
+
+        // Duplicate email on POST /employees returns 409 Conflict.
+        mockMvc.perform(post("/employees")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "John Clone",
+                                "email", "JOHN.DOE@example.com",
+                                "hireDate", "2025-01-15",
+                                "departmentId", finDeptId))))
+                .andExpect(status().isConflict());
 
         assertEquals(1, employeeRepository.count());
 
-        // Assigning by matching email also updates existing employee without creating a duplicate.
-        mockMvc.perform(post("/employees")
+        long engDeptId = createDepartment("Engineering", "ENG");
+
+        // Updating via PUT /employees/{id} reassigns the employee's department cleanly.
+        mockMvc.perform(put("/employees/" + empId)
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "John Doe",
                                 "email", "john.doe@example.com",
-                                "departmentId", finDeptId))))
-                .andExpect(status().isCreated())
+                                "hireDate", "2025-01-15",
+                                "departmentId", engDeptId))))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(empId))
-                .andExpect(jsonPath("$.departmentId").value(finDeptId))
-                .andExpect(jsonPath("$.departmentCode").value("FIN"));
+                .andExpect(jsonPath("$.departmentId").value(engDeptId))
+                .andExpect(jsonPath("$.departmentCode").value("ENG"));
 
         assertEquals(1, employeeRepository.count());
     }

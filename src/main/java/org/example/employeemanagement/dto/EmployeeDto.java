@@ -21,22 +21,19 @@ import java.time.LocalDate;
 @Builder
 public class EmployeeDto {
 
-    public interface Update {
-    }
-
     @Positive(message = "Employee ID must be positive")
     private Long id;
 
-    @NotBlank(groups = Update.class, message = "Employee name is required")
+    @NotBlank(message = "Employee name is required")
     @Size(max = 100, message = "Employee name must be at most 100 characters")
     private String name;
 
-    @NotBlank(groups = Update.class, message = "Email is required")
+    @NotBlank(message = "Email is required")
     @Email(message = "Email should be valid")
     @Size(max = 150, message = "Email must be at most 150 characters")
     private String email;
 
-    @NotNull(groups = Update.class, message = "Hire date is required")
+    @NotNull(message = "Hire date is required")
     private LocalDate hireDate;
 
     @NotNull(message = "Department ID is required")

@@ -20,3 +20,6 @@ public class EmployeeCreatedEventListener {
               event.username());
    }
 }
+
+
+// indirectly we are using observer pattern here

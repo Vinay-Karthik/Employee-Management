@@ -3,11 +3,14 @@ package org.example.employeemanagement;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.example.employeemanagement.entity.Employee;
+import org.example.employeemanagement.entity.RefreshToken;
 import org.example.employeemanagement.entity.Role;
 import org.example.employeemanagement.exception.InvalidJwtException;
 import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
+import org.example.employeemanagement.repository.RefreshTokenRepository;
+import org.example.employeemanagement.service.RefreshTokenService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,8 +26,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -55,8 +57,15 @@ class AuthFlowIntegrationTest {
     @Autowired
     private AttendanceRepository attendanceRepository;
 
+    @Autowired
+    private RefreshTokenRepository refreshTokenRepository;
+
+    @Autowired
+    private RefreshTokenService refreshTokenService;
+
     @BeforeEach
     void cleanDatabase() {
+        refreshTokenRepository.deleteAll();
         attendanceRepository.deleteAll();
         employeeRepository.deleteAll();
         departmentRepository.deleteAll();
@@ -84,9 +93,16 @@ class AuthFlowIntegrationTest {
                 .andExpect(jsonPath("$.role").value("ROLE_EMPLOYEE"))
                 .andExpect(jsonPath("$.expiresIn").value(900))
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.refreshToken").isNotEmpty())
                 .andReturn();
 
-        String accessToken = body(loggedIn).get("accessToken").asText();
+        JsonNode loginJson = body(loggedIn);
+        String accessToken = loginJson.get("accessToken").asText();
+        String refreshToken = loginJson.get("refreshToken").asText();
+
+        // Only the SHA-256 hash is persisted in the DB, never the raw token.
+        assertTrue(refreshTokenRepository.findByTokenHash(refreshToken).isEmpty());
+        assertTrue(refreshTokenRepository.findByTokenHash(refreshTokenService.hashToken(refreshToken)).isPresent());
 
         mockMvc.perform(get("/employees"))
                 .andExpect(status().isForbidden());
@@ -94,6 +110,106 @@ class AuthFlowIntegrationTest {
         mockMvc.perform(get("/employees").header(AUTHORIZATION, "Bearer " + accessToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1));
+    }
+
+    @Test
+    void refreshRotatesTokenAndRejectsReusedExpiredOrMissingTokens() throws Exception {
+        mockMvc.perform(post("/employees")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createEmployeeBody("frank", "Frank", "frank@example.com", "password123", "2025-01-15")))
+                .andExpect(status().isCreated());
+
+        MvcResult loginResult = mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginBody("frank", "password123")))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String firstRefreshToken = body(loginResult).get("refreshToken").asText();
+
+        // Rotate refresh token.
+        MvcResult refreshResult = mockMvc.perform(post("/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(refreshBody(firstRefreshToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.refreshToken").isNotEmpty())
+                .andExpect(jsonPath("$.username").value("frank"))
+                .andReturn();
+
+        String rotatedRefreshToken = body(refreshResult).get("refreshToken").asText();
+        String newAccessToken = body(refreshResult).get("accessToken").asText();
+        assertNotEquals(firstRefreshToken, rotatedRefreshToken);
+
+        // Old refresh token is revoked and cannot be reused.
+        RefreshToken oldEntity = refreshTokenRepository
+                .findByTokenHash(refreshTokenService.hashToken(firstRefreshToken))
+                .orElseThrow();
+        assertTrue(oldEntity.isRevoked());
+
+        mockMvc.perform(post("/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(refreshBody(firstRefreshToken)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value("Refresh token has been revoked"));
+
+        // New access token works on protected endpoints.
+        mockMvc.perform(get("/employees").header(AUTHORIZATION, "Bearer " + newAccessToken))
+                .andExpect(status().isOk());
+
+        // Unknown refresh token is rejected.
+        mockMvc.perform(post("/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(refreshBody("non-existent-refresh-token")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid refresh token"));
+
+        // Expired refresh token is rejected.
+        RefreshToken currentEntity = refreshTokenRepository
+                .findByTokenHash(refreshTokenService.hashToken(rotatedRefreshToken))
+                .orElseThrow();
+        currentEntity.setExpiryDate(Instant.now().minusSeconds(60));
+        refreshTokenRepository.save(currentEntity);
+
+        mockMvc.perform(post("/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(refreshBody(rotatedRefreshToken)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Refresh token has expired"));
+    }
+
+    @Test
+    void logoutRevokesRefreshTokenAndBlocksFurtherRefresh() throws Exception {
+        mockMvc.perform(post("/employees")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createEmployeeBody("grace", "Grace", "grace@example.com", "password123", "2025-01-15")))
+                .andExpect(status().isCreated());
+
+        MvcResult loginResult = mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginBody("grace", "password123")))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String refreshToken = body(loginResult).get("refreshToken").asText();
+
+        mockMvc.perform(post("/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(refreshBody(refreshToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Logged out successfully"));
+
+        RefreshToken entity = refreshTokenRepository
+                .findByTokenHash(refreshTokenService.hashToken(refreshToken))
+                .orElseThrow();
+        assertTrue(entity.isRevoked());
+
+        mockMvc.perform(post("/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(refreshBody(refreshToken)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Refresh token has been revoked"));
     }
 
     @Test
@@ -107,7 +223,8 @@ class AuthFlowIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody("bob", "password123")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.accessToken").isNotEmpty());
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.refreshToken").isNotEmpty());
 
         // Wrong password is rejected.
         mockMvc.perform(post("/auth/login")
@@ -262,6 +379,10 @@ class AuthFlowIntegrationTest {
     private String loginBody(String username, String password) throws Exception {
         return objectMapper.writeValueAsString(
                 Map.of("username", username, "password", password));
+    }
+
+    private String refreshBody(String refreshToken) throws Exception {
+        return objectMapper.writeValueAsString(Map.of("refreshToken", refreshToken));
     }
 
     private JsonNode body(MvcResult result) throws Exception {

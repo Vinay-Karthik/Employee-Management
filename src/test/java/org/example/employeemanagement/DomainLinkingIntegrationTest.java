@@ -8,6 +8,7 @@ import org.example.employeemanagement.entity.Role;
 import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
+import org.example.employeemanagement.repository.RefreshTokenRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,10 +59,14 @@ class DomainLinkingIntegrationTest {
     @Autowired
     private AttendanceRepository attendanceRepository;
 
+    @Autowired
+    private RefreshTokenRepository refreshTokenRepository;
+
     private String adminToken;
 
     @BeforeEach
     void setUp() throws Exception {
+        refreshTokenRepository.deleteAll();
         attendanceRepository.deleteAll();
         employeeRepository.deleteAll();
         departmentRepository.deleteAll();

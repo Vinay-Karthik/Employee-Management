@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import org.example.employeemanagement.dto.EmployeeDto;
 import org.example.employeemanagement.dto.auth.AuthResponse;
 import org.example.employeemanagement.dto.auth.LoginRequest;
+import org.example.employeemanagement.dto.auth.RefreshTokenRequest;
 import org.example.employeemanagement.dto.auth.RegisterRequest;
 import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.service.AuthService;
@@ -15,25 +16,38 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/auth")
 public class AuthController {
 
-   private final AuthService authService;
+    private final AuthService authService;
 
-   public AuthController(AuthService authService) {
-      this.authService = authService;
-   }
+    public AuthController(AuthService authService) {
+        this.authService = authService;
+    }
 
-   @PostMapping("/register-admin")
-   public ResponseEntity<EmployeeDto> registerAdmin(@Valid @RequestBody RegisterRequest request,
-                                                    @AuthenticationPrincipal Employee currentUser) {
-      return ResponseEntity.status(HttpStatus.CREATED)
-              .body(authService.registerAdmin(request, currentUser));
-   }
+    @PostMapping("/register-admin")
+    public ResponseEntity<EmployeeDto> registerAdmin(@Valid @RequestBody RegisterRequest request,
+                                                     @AuthenticationPrincipal Employee currentUser) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(authService.registerAdmin(request, currentUser));
+    }
 
-   @PostMapping("/login")
-   public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
-      return ResponseEntity.ok(authService.login(request));
-   }
+    @PostMapping("/login")
+    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
+        return ResponseEntity.ok(authService.login(request));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthResponse> refresh(@Valid @RequestBody RefreshTokenRequest request) {
+        return ResponseEntity.ok(authService.refresh(request));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Map<String, String>> logout(@Valid @RequestBody RefreshTokenRequest request) {
+        authService.logout(request);
+        return ResponseEntity.ok(Map.of("message", "Logged out successfully"));
+    }
 }

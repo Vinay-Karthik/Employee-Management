@@ -25,19 +25,14 @@ public class EmployeeManagementApplication {
     }
 
     @Bean
-    ApplicationRunner createDefaultAdmin(
-            EmployeeRepository employeeRepository,
-            PasswordEncoder passwordEncoder,
-            @Value("${app.admin.username:admin}") String username,
-            @Value("${app.admin.email:admin@example.com}") String email,
-            @Value("${app.admin.password:adminpass123}") String password) {
+    ApplicationRunner createDefaultAdmin(EmployeeRepository employeeRepository, PasswordEncoder passwordEncoder) {
         return args -> {
             if (!employeeRepository.existsByRole(Role.ROLE_ADMIN)) {
                 employeeRepository.save(Employee.builder()
-                        .username(username)
-                        .name(username)
-                        .email(email)
-                        .password(passwordEncoder.encode(password))
+                        .username("admin")
+                        .name("admin")
+                        .email("admin@example.com")
+                        .password(passwordEncoder.encode("admin12345"))
                         .role(Role.ROLE_ADMIN)
                         .enabled(true)
                         .createdAt(Instant.now())

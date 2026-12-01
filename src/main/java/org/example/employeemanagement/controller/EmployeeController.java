@@ -1,7 +1,9 @@
 package org.example.employeemanagement.controller;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.groups.Default;
+import org.example.employeemanagement.dto.AssignDepartmentRequest;
 import org.example.employeemanagement.dto.EmployeeDto;
 import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.service.EmployeeService;
@@ -43,6 +45,12 @@ public class EmployeeController {
             @PathVariable @Positive Long id,
             @AuthenticationPrincipal Employee currentUser) {
         return ResponseEntity.ok(employeeService.getById(id, currentUser));
+    }
+
+    @PutMapping("/assign-department")
+    public ResponseEntity<EmployeeDto> assignDepartment(
+            @Valid @RequestBody AssignDepartmentRequest request) {
+        return ResponseEntity.ok(employeeService.assignDepartment(request));
     }
 
     @PutMapping("/{id}")

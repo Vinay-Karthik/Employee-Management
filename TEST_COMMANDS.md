@@ -1,4 +1,4 @@
-# Test Commands for Employee Management API
+﻿# Test Commands for Employee Management API
 
 Base URL: `http://localhost:8080/api`
 
@@ -6,9 +6,8 @@ Base URL: `http://localhost:8080/api`
 > `POST /auth/login`, `POST /auth/register-admin` (bootstrap only when zero admins exist),
 > and `GET /actuator/health` requires `Authorization: Bearer <accessToken>`.
 >
-> A default admin account (`username: admin`, `email: admin@example.com`, `password: adminpass123`)
-> is automatically created on startup if no `ROLE_ADMIN` exists yet (overridable via
-> `app.admin.username`, `app.admin.email`, `app.admin.password`).
+> A default admin account (`username: admin`, `email: admin@example.com`, `password: admin12345`)
+> is automatically created on startup if no `ROLE_ADMIN` exists yet.
 
 ---
 
@@ -22,7 +21,7 @@ curl -X POST http://localhost:8080/api/auth/register-admin \
   -d '{
     "username": "admin",
     "email": "admin@example.com",
-    "password": "adminpass123"
+    "password": "admin12345"
   }'
 ```
 
@@ -49,7 +48,7 @@ curl -X POST http://localhost:8080/api/employees \
 
 ```json
 {
-  "id": 2,
+  "employee_Id": 2,
   "username": "john_doe",
   "name": "John Doe",
   "email": "john.doe@example.com",
@@ -66,7 +65,7 @@ curl -X POST http://localhost:8080/api/employees \
 ```bash
 curl -X POST http://localhost:8080/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username": "admin", "password": "adminpass123"}'
+  -d '{"username": "admin", "password": "admin12345"}'
 ```
 
 **Expected Response (`200 OK`):**
@@ -86,7 +85,7 @@ Capture the token for subsequent requests:
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username": "admin", "password": "adminpass123"}' \
+  -d '{"username": "admin", "password": "admin12345"}' \
   | jq -r '.accessToken')
 ```
 
@@ -100,7 +99,7 @@ TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
 | `GET /employees/**`, `GET /attendance/**` | `ROLE_ADMIN` for all records; `ROLE_EMPLOYEE` only for own employee ID (`403` otherwise) |
 | `POST /attendance/check-in`, `POST /attendance/check-out` | `ROLE_ADMIN` for any employee; `ROLE_EMPLOYEE` only for own employee ID (`403` otherwise) |
 | `POST /departments/**`, `PUT /departments/**`, `DELETE /departments/**` | `ROLE_ADMIN` |
-| `PUT /employees/**`, `DELETE /employees/**` | `ROLE_ADMIN` |
+| `PUT /employees/assign-department`, `PUT /employees/**`, `DELETE /employees/**` | `ROLE_ADMIN` |
 | `DELETE /attendance/{id}` | `ROLE_ADMIN` |
 
 ---
@@ -118,16 +117,14 @@ curl -X POST http://localhost:8080/api/departments \
 
 ## 2. Assign Department Using Employee ID (ADMIN)
 
-Assign a department (and/or update details) using the employee `id` returned when the employee was created:
+Assign a department using only `employeeId` and `departmentId`:
 
 ```bash
-curl -X PUT http://localhost:8080/api/employees/2 \
+curl -X PUT http://localhost:8080/api/employees/assign-department \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "name": "John Doe",
-    "email": "john.doe@example.com",
-    "hireDate": "2026-01-15",
+    "employeeId": 2,
     "departmentId": 1
   }'
 ```
@@ -228,5 +225,5 @@ CREATE TABLE IF NOT EXISTS attendances (
 - Date format: `YYYY-MM-DD`; Time format: `HH:MM:SS` (24-hour)
 - Maximum page size is capped at `100` (`spring.data.web.pageable.max-page-size`)
 - Rate limit: defaults to `100` requests/minute per IP (`RATE_LIMIT_CAPACITY`)
-- Production requires `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `JWT_SECRET` (Base64-encoded HS256 key, ≥ 32 bytes decoded)
+- Production requires `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `JWT_SECRET` (Base64-encoded HS256 key, â‰¥ 32 bytes decoded)
 - Generate a production JWT secret with `openssl rand -base64 48`

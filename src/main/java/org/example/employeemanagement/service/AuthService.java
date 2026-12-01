@@ -72,7 +72,7 @@ public class AuthService {
 
         admin = employeeRepository.save(admin);
         return EmployeeDto.builder()
-                .id(admin.getId())
+                .employee_Id(admin.getId())
                 .username(admin.getUsername())
                 .name(admin.getName())
                 .email(admin.getEmail())

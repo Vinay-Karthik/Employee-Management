@@ -87,7 +87,7 @@ class DomainLinkingIntegrationTest {
         long bobEmpId = createEmployee("bob", "Bob", "bob@example.com", "password123", "2025-01-15");
 
         long deptId = createDepartment("Engineering", "eng");
-        assignDepartment(aliceEmpId, "Alice", "alice@example.com", "2025-01-15", deptId);
+        assignDepartment(aliceEmpId, deptId);
 
         String aliceToken = loginAndGetToken("alice", "password123");
 
@@ -95,7 +95,7 @@ class DomainLinkingIntegrationTest {
         mockMvc.perform(get("/employees").header(AUTHORIZATION, "Bearer " + aliceToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
-                .andExpect(jsonPath("$.content[0].id").value(aliceEmpId))
+                .andExpect(jsonPath("$.content[0].employee_Id").value(aliceEmpId))
                 .andExpect(jsonPath("$.content[0].departmentCode").value("ENG"));
 
         // Non-admin GET /employees/{id} succeeds for own record, returns 403 for another employee's record.
@@ -114,7 +114,7 @@ class DomainLinkingIntegrationTest {
     }
 
     @Test
-    void employeeCreateValidatesRequiredFieldsAndAdminAssignsDepartmentViaPut() throws Exception {
+    void employeeCreateValidatesRequiredFieldsAndAdminAssignsDepartmentWithOnlyIds() throws Exception {
         long empId = createEmployee("johndoe", "John Doe", "john.doe@example.com", "password123", "2025-01-15");
         assertEquals(2, employeeRepository.count());
 
@@ -139,29 +139,34 @@ class DomainLinkingIntegrationTest {
 
         long engDeptId = createDepartment("Engineering", "ENG");
 
-        // Admin assigns department using employee ID via PUT /employees/{id}.
-        mockMvc.perform(put("/employees/" + empId)
+        // Admin assigns department using only employeeId and departmentId in the body.
+        mockMvc.perform(put("/employees/assign-department")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "name", "John Doe",
-                                "email", "john.doe@example.com",
-                                "hireDate", "2025-01-15",
+                                "employeeId", empId,
                                 "departmentId", engDeptId))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(empId))
+                .andExpect(jsonPath("$.employee_Id").value(empId))
+                .andExpect(jsonPath("$.name").value("John Doe"))
+                .andExpect(jsonPath("$.hireDate").value("2025-01-15"))
                 .andExpect(jsonPath("$.departmentId").value(engDeptId))
                 .andExpect(jsonPath("$.departmentCode").value("ENG"));
 
-        // Non-admin cannot call PUT /employees/{id} (403 Forbidden).
+        // Missing employeeId or departmentId on assign-department returns 400 Bad Request.
+        mockMvc.perform(put("/employees/assign-department")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"departmentId\":" + engDeptId + "}"))
+                .andExpect(status().isBadRequest());
+
+        // Non-admin cannot call PUT /employees/assign-department (403 Forbidden).
         String johnToken = loginAndGetToken("johndoe", "password123");
-        mockMvc.perform(put("/employees/" + empId)
+        mockMvc.perform(put("/employees/assign-department")
                         .header(AUTHORIZATION, "Bearer " + johnToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "name", "John Doe",
-                                "email", "john.doe@example.com",
-                                "hireDate", "2025-01-15",
+                                "employeeId", empId,
                                 "departmentId", engDeptId))))
                 .andExpect(status().isForbidden());
     }
@@ -171,8 +176,8 @@ class DomainLinkingIntegrationTest {
         long deptId = createDepartment("Payroll", "PAY");
         long carolId = createEmployee("carol", "Carol", "carol.hr@example.com", "password123", "2025-02-01");
         long bobId = createEmployee("bob", "Bob", "bob@example.com", "password123", "2025-02-01");
-        assignDepartment(carolId, "Carol", "carol.hr@example.com", "2025-02-01", deptId);
-        assignDepartment(bobId, "Bob", "bob@example.com", "2025-02-01", deptId);
+        assignDepartment(carolId, deptId);
+        assignDepartment(bobId, deptId);
 
         // Omitting employeeId fails validation with 400 Bad Request.
         mockMvc.perform(post("/attendance/check-in")
@@ -204,7 +209,7 @@ class DomainLinkingIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("PRESENT"))
                 .andReturn();
-        long carolAttId = body(carolAtt).get("id").asLong();
+        long carolAttId = body(carolAtt).get("attendance_id").asLong();
 
         // Non-admin Carol cannot check in for Bob (403 Forbidden).
         mockMvc.perform(post("/attendance/check-in")
@@ -229,7 +234,7 @@ class DomainLinkingIntegrationTest {
                 .andExpect(jsonPath("$.departmentCode").value("PAY"))
                 .andExpect(jsonPath("$.status").value("LATE"))
                 .andReturn();
-        long bobAttId = body(bobAtt).get("id").asLong();
+        long bobAttId = body(bobAtt).get("attendance_id").asLong();
 
         // Duplicate check-in on same date returns 409 Conflict.
         mockMvc.perform(post("/attendance/check-in")
@@ -374,17 +379,15 @@ class DomainLinkingIntegrationTest {
                                 "hireDate", hireDate))))
                 .andExpect(status().isCreated())
                 .andReturn();
-        return body(result).get("id").asLong();
+        return body(result).get("employee_Id").asLong();
     }
 
-    private void assignDepartment(long empId, String name, String email, String hireDate, long deptId) throws Exception {
-        mockMvc.perform(put("/employees/" + empId)
+    private void assignDepartment(long empId, long deptId) throws Exception {
+        mockMvc.perform(put("/employees/assign-department")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "name", name,
-                                "email", email,
-                                "hireDate", hireDate,
+                                "employeeId", empId,
                                 "departmentId", deptId))))
                 .andExpect(status().isOk());
     }

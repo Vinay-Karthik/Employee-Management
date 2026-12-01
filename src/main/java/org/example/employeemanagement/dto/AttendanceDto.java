@@ -17,7 +17,7 @@ import java.time.LocalTime;
 @Builder
 public class AttendanceDto {
 
-    private Long id;
+    private Long attendance_id;
     private Long employeeId;
     private String employeeName;
     private String employeeEmail;

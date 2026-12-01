@@ -29,7 +29,7 @@ public class EmployeeDto {
     }
 
     @Positive(message = "Employee ID must be positive")
-    private Long id;
+    private Long employee_Id;
 
     @NotBlank(groups = Create.class, message = "Username is required")
     @Size(min = 3, max = 50, message = "Username must be between 3 and 50 characters")

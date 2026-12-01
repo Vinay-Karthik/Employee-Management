@@ -1,4 +1,4 @@
-{
+﻿{
   "info": {
     "_postman_id": "8371d20a-2012-4fda-909d-3f7884f98b94",
     "name": "Employee Management API",
@@ -257,7 +257,7 @@
                 "exec": [
                   "if (pm.response.code === 201) {",
                   "  const response = pm.response.json();",
-                  "  pm.collectionVariables.set('employeeId', String(response.id));",
+                  "  pm.collectionVariables.set('employeeId', String(response.employee_Id));",
                   "}"
                 ],
                 "type": "text/javascript"
@@ -294,6 +294,39 @@
               ]
             },
             "description": "Public endpoint to create an employee with login credentials (returns employee id; departmentId is optional and can be assigned later by an ADMIN)."
+          },
+          "response": []
+        },
+        {
+          "name": "Assign Department (ADMIN)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": {{employeeId}},\n  \"departmentId\": {{departmentId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/employees/assign-department",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "employees",
+                "assign-department"
+              ]
+            },
+            "description": "Assigns a department to an employee using only employeeId and departmentId in the request body (ADMIN only)."
           },
           "response": []
         },
@@ -349,7 +382,7 @@
           "response": []
         },
         {
-          "name": "Update / Assign Department (ADMIN)",
+          "name": "Update Employee (ADMIN)",
           "request": {
             "method": "PUT",
             "header": [
@@ -360,7 +393,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"John Doe\",\n  \"email\": \"john.doe@example.com\",\n  \"hireDate\": \"2025-01-15\",\n  \"departmentId\": {{departmentId}}\n}",
+              "raw": "{\n  \"name\": \"John Doe Updated\",\n  \"email\": \"john.updated@example.com\",\n  \"hireDate\": \"2025-01-15\",\n  \"departmentId\": {{departmentId}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -377,7 +410,7 @@
                 "{{employeeId}}"
               ]
             },
-            "description": "Assigns a department (and/or updates details) for an employee using their employeeId (ADMIN only)."
+            "description": "Updates employee details (name, email, hireDate, departmentId) by employee ID (ADMIN only)."
           },
           "response": []
         },
@@ -414,7 +447,7 @@
                 "exec": [
                   "if (pm.response.code === 201) {",
                   "  const response = pm.response.json();",
-                  "  pm.collectionVariables.set('attendanceId', String(response.id));",
+                  "  pm.collectionVariables.set('attendanceId', String(response.attendance_id));",
                   "}"
                 ],
                 "type": "text/javascript"

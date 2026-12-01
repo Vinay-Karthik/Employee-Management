@@ -114,7 +114,7 @@ public class AttendanceService {
         Employee e = a.getEmployee();
         Department d = e.getDepartment();
         return AttendanceDto.builder()
-                .id(a.getId())
+                .attendance_id(a.getId())
                 .employeeId(e.getId())
                 .employeeName(e.getName())
                 .employeeEmail(e.getEmail())

@@ -68,7 +68,7 @@ class AuthFlowIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createEmployeeBody("alice", "Alice", "alice@example.com", "password123", "2025-01-15")))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").isNumber())
+                .andExpect(jsonPath("$.employee_Id").isNumber())
                 .andExpect(jsonPath("$.username").value("alice"))
                 .andExpect(jsonPath("$.name").value("Alice"))
                 .andExpect(jsonPath("$.email").value("alice@example.com"))
@@ -201,7 +201,7 @@ class AuthFlowIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerBody("superadmin", "superadmin@example.com", "adminpass123")))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").isNumber())
+                .andExpect(jsonPath("$.employee_Id").isNumber())
                 .andExpect(jsonPath("$.role").value("ROLE_ADMIN"));
 
         // Once an admin exists, unauthenticated calls to /auth/register-admin are rejected (403).

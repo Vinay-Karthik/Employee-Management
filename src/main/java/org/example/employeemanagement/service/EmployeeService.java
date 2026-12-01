@@ -1,5 +1,6 @@
 package org.example.employeemanagement.service;
 
+import org.example.employeemanagement.dto.AssignDepartmentRequest;
 import org.example.employeemanagement.dto.EmployeeDto;
 import org.example.employeemanagement.entity.Department;
 import org.example.employeemanagement.entity.Employee;
@@ -88,6 +89,18 @@ public class EmployeeService {
     }
 
     @Transactional
+    public EmployeeDto assignDepartment(AssignDepartmentRequest request) {
+        Employee employee = employeeRepository.findByIdWithDetails(request.getEmployeeId())
+                .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", request.getEmployeeId()));
+
+        Department department = departmentRepository.findById(request.getDepartmentId())
+                .orElseThrow(() -> new ResourceNotFoundException("Department", "id", request.getDepartmentId()));
+
+        employee.setDepartment(department);
+        return toDto(employeeRepository.save(employee));
+    }
+
+    @Transactional
     public EmployeeDto update(Long id, EmployeeDto dto) {
         Employee e = employeeRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", id));
@@ -122,7 +135,7 @@ public class EmployeeService {
     private EmployeeDto toDto(Employee e) {
         Department dept = e.getDepartment();
         return EmployeeDto.builder()
-                .id(e.getId())
+                .employee_Id(e.getId())
                 .username(e.getUsername())
                 .name(e.getName())
                 .email(e.getEmail())

@@ -14,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -44,12 +45,14 @@ public class EmployeeController {
     }
 
     @PutMapping("/assign-department")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<EmployeeDto> assignDepartment(
             @Valid @RequestBody AssignDepartmentRequest request) {
         return ResponseEntity.ok(employeeService.assignDepartment(request));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<EmployeeDto> update(
             @PathVariable @Positive Long id,
             @Valid @RequestBody UpdateEmployeeRequest request) {
@@ -57,6 +60,7 @@ public class EmployeeController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> delete(@PathVariable @Positive Long id) {
         employeeService.delete(id);
         return ResponseEntity.noContent().build();

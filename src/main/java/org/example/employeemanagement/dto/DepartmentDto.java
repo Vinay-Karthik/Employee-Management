@@ -15,7 +15,7 @@ import lombok.Setter;
 @Builder
 public class DepartmentDto {
 
-    private Long id;
+    private Long department_id;
 
     @NotBlank(message = "Department name is required")
     @Size(max = 100, message = "Department name must be at most 100 characters")

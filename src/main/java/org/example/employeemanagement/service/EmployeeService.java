@@ -1,7 +1,9 @@
 package org.example.employeemanagement.service;
 
 import org.example.employeemanagement.dto.AssignDepartmentRequest;
+import org.example.employeemanagement.dto.CreateEmployeeRequest;
 import org.example.employeemanagement.dto.EmployeeDto;
+import org.example.employeemanagement.dto.UpdateEmployeeRequest;
 import org.example.employeemanagement.entity.Department;
 import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.entity.Role;
@@ -57,9 +59,9 @@ public class EmployeeService {
     }
 
     @Transactional
-    public EmployeeDto create(EmployeeDto dto) {
-        String username = dto.getUsername().trim();
-        String email = dto.getEmail().trim().toLowerCase(Locale.ROOT);
+    public EmployeeDto create(CreateEmployeeRequest request) {
+        String username = request.getUsername().trim();
+        String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
 
         if (employeeRepository.existsByUsername(username)) {
             throw new DuplicateResourceException("Username is already taken");
@@ -68,20 +70,20 @@ public class EmployeeService {
             throw new DuplicateResourceException("Employee email already exists: " + email);
         }
 
-        Department dept = Optional.ofNullable(dto.getDepartmentId())
+        Department dept = Optional.ofNullable(request.getDepartmentId())
                 .map(deptId -> departmentRepository.findById(deptId)
                         .orElseThrow(() -> new ResourceNotFoundException("Department", "id", deptId)))
                 .orElse(null);
 
         Employee e = Employee.builder()
                 .username(username)
-                .name(dto.getName().trim())
+                .name(request.getName().trim())
                 .email(email)
-                .password(passwordEncoder.encode(dto.getPassword()))
+                .password(passwordEncoder.encode(request.getPassword()))
                 .role(Role.ROLE_EMPLOYEE)
                 .enabled(true)
                 .createdAt(Instant.now())
-                .hireDate(dto.getHireDate())
+                .hireDate(request.getHireDate())
                 .department(dept)
                 .build();
 
@@ -101,22 +103,22 @@ public class EmployeeService {
     }
 
     @Transactional
-    public EmployeeDto update(Long id, EmployeeDto dto) {
+    public EmployeeDto update(Long id, UpdateEmployeeRequest request) {
         Employee e = employeeRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", id));
 
-        String email = dto.getEmail().trim().toLowerCase(Locale.ROOT);
+        String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
         if (employeeRepository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
             throw new DuplicateResourceException("Employee email already exists: " + email);
         }
 
-        Department dept = departmentRepository.findById(dto.getDepartmentId())
-                .orElseThrow(() -> new ResourceNotFoundException("Department", "id", dto.getDepartmentId()));
+        Department dept = departmentRepository.findById(request.getDepartmentId())
+                .orElseThrow(() -> new ResourceNotFoundException("Department", "id", request.getDepartmentId()));
 
         e.setDepartment(dept);
-        e.setName(dto.getName().trim());
+        e.setName(request.getName().trim());
         e.setEmail(email);
-        e.setHireDate(dto.getHireDate());
+        e.setHireDate(request.getHireDate());
 
         return toDto(employeeRepository.save(e));
     }

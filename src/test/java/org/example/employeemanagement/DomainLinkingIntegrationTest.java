@@ -3,7 +3,6 @@ package org.example.employeemanagement;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletException;
-import jakarta.validation.ConstraintViolationException;
 import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.entity.Role;
 import org.example.employeemanagement.repository.AttendanceRepository;
@@ -339,9 +338,8 @@ class DomainLinkingIntegrationTest {
                         .content("{\"departmentId\":1}"))
                 .andExpect(status().isBadRequest());
 
-        ServletException constraintEx = assertThrows(ServletException.class, () ->
-                mockMvc.perform(get("/employees/0").header(AUTHORIZATION, "Bearer " + adminToken)));
-        assertInstanceOf(ConstraintViolationException.class, constraintEx.getCause());
+        mockMvc.perform(get("/employees/0").header(AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isBadRequest());
 
         mockMvc.perform(delete("/employees/99999").header(AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isNotFound())
@@ -365,7 +363,7 @@ class DomainLinkingIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of("name", name, "code", code))))
                 .andExpect(status().isCreated())
                 .andReturn();
-        return body(result).get("id").asLong();
+        return body(result).get("department_id").asLong();
     }
 
     private long createEmployee(String username, String name, String email, String password, String hireDate) throws Exception {

@@ -88,7 +88,7 @@ public class DepartmentService {
 
     private DepartmentDto toDto(Department d) {
         return DepartmentDto.builder()
-                .id(d.getId())
+                .department_id(d.getId())
                 .name(d.getName())
                 .code(d.getCode())
                 .build();

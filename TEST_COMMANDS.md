@@ -1,4 +1,4 @@
-﻿# Test Commands for Employee Management API
+# Test Commands for Employee Management API
 
 Base URL: `http://localhost:8080/api`
 

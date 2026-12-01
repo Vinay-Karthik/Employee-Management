@@ -1,5 +1,6 @@
 package org.example.employeemanagement.service;
 
+import lombok.AllArgsConstructor;
 import org.example.employeemanagement.dto.EmployeeDto;
 import org.example.employeemanagement.dto.auth.AuthResponse;
 import org.example.employeemanagement.dto.auth.LoginRequest;
@@ -21,6 +22,7 @@ import java.time.LocalDate;
 import java.util.Locale;
 
 @Service
+@AllArgsConstructor
 public class AuthService {
 
     private static final String TOKEN_TYPE = "Bearer";
@@ -29,13 +31,6 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
-    public AuthService(EmployeeRepository employeeRepository,
-                       PasswordEncoder passwordEncoder,
-                       JwtService jwtService) {
-        this.employeeRepository = employeeRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.jwtService = jwtService;
-    }
 
     @Transactional
     public EmployeeDto registerAdmin(RegisterRequest request, Employee currentUser) {

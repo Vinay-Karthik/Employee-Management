@@ -1,0 +1,38 @@
+package org.example.employeemanagement.dto;
+
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.time.LocalDate;
+
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class UpdateEmployeeRequest {
+
+    @NotBlank(message = "Employee name is required")
+    @Size(max = 100, message = "Employee name must be at most 100 characters")
+    private String name;
+
+    @NotBlank(message = "Email is required")
+    @Email(message = "Email should be valid")
+    @Size(max = 150, message = "Email must be at most 150 characters")
+    private String email;
+
+    @NotNull(message = "Hire date is required")
+    private LocalDate hireDate;
+
+    @NotNull(message = "Department ID is required")
+    @Positive(message = "Department ID must be positive")
+    private Long departmentId;
+}

@@ -2,9 +2,11 @@ package org.example.employeemanagement.controller;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
-import jakarta.validation.groups.Default;
+import lombok.AllArgsConstructor;
 import org.example.employeemanagement.dto.AssignDepartmentRequest;
+import org.example.employeemanagement.dto.CreateEmployeeRequest;
 import org.example.employeemanagement.dto.EmployeeDto;
+import org.example.employeemanagement.dto.UpdateEmployeeRequest;
 import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.service.EmployeeService;
 import org.springframework.data.domain.Page;
@@ -13,24 +15,18 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/employees")
-@Validated
+@AllArgsConstructor
 public class EmployeeController {
 
     private final EmployeeService employeeService;
 
-    public EmployeeController(EmployeeService employeeService) {
-        this.employeeService = employeeService;
-    }
-
     @PostMapping
-    public ResponseEntity<EmployeeDto> create(
-            @Validated({Default.class, EmployeeDto.Create.class}) @RequestBody EmployeeDto dto) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(employeeService.create(dto));
+    public ResponseEntity<EmployeeDto> create(@Valid @RequestBody CreateEmployeeRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(employeeService.create(request));
     }
 
     @GetMapping
@@ -56,8 +52,8 @@ public class EmployeeController {
     @PutMapping("/{id}")
     public ResponseEntity<EmployeeDto> update(
             @PathVariable @Positive Long id,
-            @Validated({Default.class, EmployeeDto.Update.class}) @RequestBody EmployeeDto dto) {
-        return ResponseEntity.ok(employeeService.update(id, dto));
+            @Valid @RequestBody UpdateEmployeeRequest request) {
+        return ResponseEntity.ok(employeeService.update(id, request));
     }
 
     @DeleteMapping("/{id}")

@@ -10,7 +10,6 @@ import org.example.employeemanagement.service.AuthService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,7 +17,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/auth")
-@Validated
 public class AuthController {
 
     private final AuthService authService;
@@ -30,7 +28,8 @@ public class AuthController {
     @PostMapping("/register-admin")
     public ResponseEntity<EmployeeDto> registerAdmin(@Valid @RequestBody RegisterRequest request,
                                                      @AuthenticationPrincipal Employee currentUser) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(authService.registerAdmin(request, currentUser));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(authService.registerAdmin(request, currentUser));
     }
 
     @PostMapping("/login")

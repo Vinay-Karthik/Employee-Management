@@ -5,6 +5,10 @@ Base URL: `http://localhost:8080/api`
 > **Authentication required:** every endpoint except `POST /employees`,
 > `POST /auth/login`, `POST /auth/register-admin` (bootstrap only when zero admins exist),
 > and `GET /actuator/health` requires `Authorization: Bearer <accessToken>`.
+>
+> A default admin account (`username: admin`, `email: admin@example.com`, `password: adminpass123`)
+> is automatically created on startup if no `ROLE_ADMIN` exists yet (overridable via
+> `app.admin.username`, `app.admin.email`, `app.admin.password`).
 
 ---
 

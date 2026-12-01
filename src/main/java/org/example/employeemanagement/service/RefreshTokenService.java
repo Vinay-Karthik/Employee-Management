@@ -1,7 +1,9 @@
 package org.example.employeemanagement.service;
 
+import lombok.RequiredArgsConstructor;
 import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.entity.RefreshToken;
+import org.example.employeemanagement.entity.RotatedToken;
 import org.example.employeemanagement.exception.InvalidRefreshTokenException;
 import org.example.employeemanagement.repository.RefreshTokenRepository;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,23 +19,19 @@ import java.util.Base64;
 import java.util.HexFormat;
 
 @Service
+@RequiredArgsConstructor
 public class RefreshTokenService {
 
     private static final int TOKEN_BYTE_LENGTH = 32;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final RefreshTokenRepository refreshTokenRepository;
-    private final long refreshExpirationMs;
 
-    public RefreshTokenService(
-            RefreshTokenRepository refreshTokenRepository,
-            @Value("${security.jwt.refresh-expiration-ms:604800000}") long refreshExpirationMs) {
-        this.refreshTokenRepository = refreshTokenRepository;
-        this.refreshExpirationMs = refreshExpirationMs;
-    }
+    @Value("${security.jwt.refresh-expiration-ms}")
+    private long refreshExpirationMs;
 
-    public record RotatedToken(Employee employee, String refreshToken) {
-    }
+
+
 
     @Transactional
     public String createToken(Employee employee) {
@@ -103,4 +101,6 @@ public class RefreshTokenService {
             throw new IllegalStateException("SHA-256 algorithm not available", ex);
         }
     }
+
+
 }

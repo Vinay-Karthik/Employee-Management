@@ -21,6 +21,7 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
 
    @Query(
            value = "SELECT a FROM Attendance a LEFT JOIN FETCH a.employee e LEFT JOIN FETCH e.department WHERE e.id = :employeeId",
+
            countQuery = "SELECT COUNT(a) FROM Attendance a WHERE a.employee.id = :employeeId"
    )
    Page<Attendance> findByEmployeeIdWithDetails(@Param("employeeId") Long employeeId, Pageable pageable);

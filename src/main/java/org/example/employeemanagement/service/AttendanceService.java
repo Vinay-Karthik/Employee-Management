@@ -7,6 +7,7 @@ import org.example.employeemanagement.dto.CheckOutRequest;
 import org.example.employeemanagement.entity.*;
 import org.example.employeemanagement.exception.DuplicateResourceException;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
+import org.example.employeemanagement.mapper.AttendanceMapper;
 import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
 import org.springframework.data.domain.Page;
@@ -26,13 +27,14 @@ public class AttendanceService {
 
    private final AttendanceRepository attendanceRepository;
    private final EmployeeRepository employeeRepository;
+   private final AttendanceMapper attendanceMapper;
 
    @Transactional(readOnly = true)
    public Page<AttendanceDto> getAll(Pageable pageable, Employee currentUser) {
       if (currentUser.getRole() == Role.ROLE_ADMIN) {
-         return attendanceRepository.findAllWithDetails(pageable).map(this::toDto);
+         return attendanceRepository.findAllWithDetails(pageable).map(attendanceMapper::toDto);
       }
-      return attendanceRepository.findByEmployeeIdWithDetails(currentUser.getId(), pageable).map(this::toDto);
+      return attendanceRepository.findByEmployeeIdWithDetails(currentUser.getId(), pageable).map(attendanceMapper::toDto);
    }
 
    @Transactional(readOnly = true)
@@ -40,7 +42,7 @@ public class AttendanceService {
       Employee emp = employeeRepository.findById(employeeId)
               .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", employeeId));
       checkEmployeeAccess(emp, currentUser);
-      return attendanceRepository.findByEmployeeIdWithDetails(employeeId, pageable).map(this::toDto);
+      return attendanceRepository.findByEmployeeIdWithDetails(employeeId, pageable).map(attendanceMapper::toDto);
    }
 
    @Transactional(readOnly = true)
@@ -48,7 +50,7 @@ public class AttendanceService {
       Attendance attendance = attendanceRepository.findByIdWithDetails(id)
               .orElseThrow(() -> new ResourceNotFoundException("Attendance", "id", id));
       checkEmployeeAccess(attendance.getEmployee(), currentUser);
-      return toDto(attendance);
+      return attendanceMapper.toDto(attendance);
    }
 
    public AttendanceDto checkIn(CheckInRequest req, Employee currentUser) {
@@ -60,14 +62,12 @@ public class AttendanceService {
          throw new DuplicateResourceException("Attendance already recorded for employee on " + req.getDate());
       }
 
-      Attendance a = Attendance.builder()
-              .employee(emp)
-              .date(req.getDate())
-              .checkIn(req.getCheckIn())
-              .status(req.getCheckIn().isAfter(LATE_THRESHOLD) ? AttendanceStatus.LATE : AttendanceStatus.PRESENT)
-              .build();
+      AttendanceStatus status = req.getCheckIn().isAfter(LATE_THRESHOLD)
+              ? AttendanceStatus.LATE
+              : AttendanceStatus.PRESENT;
+      Attendance a = attendanceMapper.toEntity(req, emp, status);
 
-      return toDto(attendanceRepository.save(a));
+      return attendanceMapper.toDto(attendanceRepository.save(a));
    }
 
    public AttendanceDto checkOut(CheckOutRequest req, Employee currentUser) {
@@ -87,7 +87,7 @@ public class AttendanceService {
       }
 
       a.setCheckOut(req.getCheckOut());
-      return toDto(attendanceRepository.save(a));
+      return attendanceMapper.toDto(attendanceRepository.save(a));
    }
 
    public void delete(Long id) {
@@ -101,23 +101,5 @@ public class AttendanceService {
       if (currentUser.getRole() != Role.ROLE_ADMIN && !employee.getId().equals(currentUser.getId())) {
          throw new AccessDeniedException("You do not have permission to access another user's attendance");
       }
-   }
-
-   private AttendanceDto toDto(Attendance a) {
-      Employee e = a.getEmployee();
-      Department d = e.getDepartment();
-      return AttendanceDto.builder()
-              .attendance_id(a.getId())
-              .employeeId(e.getId())
-              .employeeName(e.getName())
-              .employeeEmail(e.getEmail())
-              .departmentId(d != null ? d.getId() : null)
-              .departmentName(d != null ? d.getName() : null)
-              .departmentCode(d != null ? d.getCode() : null)
-              .date(a.getDate())
-              .checkIn(a.getCheckIn())
-              .checkOut(a.getCheckOut())
-              .status(a.getStatus())
-              .build();
    }
 }

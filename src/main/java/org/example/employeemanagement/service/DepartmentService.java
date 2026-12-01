@@ -5,6 +5,7 @@ import org.example.employeemanagement.dto.DepartmentDto;
 import org.example.employeemanagement.entity.Department;
 import org.example.employeemanagement.exception.DuplicateResourceException;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
+import org.example.employeemanagement.mapper.DepartmentMapper;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
 import org.springframework.cache.annotation.CacheEvict;
@@ -23,16 +24,16 @@ public class DepartmentService {
 
     private final DepartmentRepository departmentRepository;
     private final EmployeeRepository employeeRepository;
-
+    private final DepartmentMapper departmentMapper;
 
     public Page<DepartmentDto> getAll(Pageable pageable) {
-        return departmentRepository.findAll(pageable).map(this::toDto);
+        return departmentRepository.findAll(pageable).map(departmentMapper::toDto);
     }
 
     @Cacheable(cacheNames = "departments", key = "#id")
     public DepartmentDto getById(Long id) {
         return departmentRepository.findById(id)
-                .map(this::toDto)
+                .map(departmentMapper::toDto)
                 .orElseThrow(() -> new ResourceNotFoundException("Department", "id", id));
     }
 
@@ -48,11 +49,8 @@ public class DepartmentService {
             throw new DuplicateResourceException("Department code already exists: " + code);
         }
 
-        Department d = Department.builder()
-                .name(name)
-                .code(code)
-                .build();
-        return toDto(departmentRepository.save(d));
+        Department d = departmentMapper.toEntity(dto);
+        return departmentMapper.toDto(departmentRepository.save(d));
     }
 
     @CacheEvict(cacheNames = "departments", key = "#id")
@@ -71,9 +69,8 @@ public class DepartmentService {
             throw new DuplicateResourceException("Department code already exists: " + code);
         }
 
-        d.setName(name);
-        d.setCode(code);
-        return toDto(departmentRepository.save(d));
+        departmentMapper.updateEntity(dto, d);
+        return departmentMapper.toDto(departmentRepository.save(d));
     }
 
     @CacheEvict(cacheNames = "departments", key = "#id")
@@ -86,13 +83,5 @@ public class DepartmentService {
             throw new IllegalStateException("Cannot delete department with assigned employees");
         }
         departmentRepository.deleteById(id);
-    }
-
-    private DepartmentDto toDto(Department d) {
-        return DepartmentDto.builder()
-                .department_id(d.getId())
-                .name(d.getName())
-                .code(d.getCode())
-                .build();
     }
 }

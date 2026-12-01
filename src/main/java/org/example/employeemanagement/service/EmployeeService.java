@@ -11,6 +11,7 @@ import org.example.employeemanagement.entity.Role;
 import org.example.employeemanagement.event.EmployeeCreatedEvent;
 import org.example.employeemanagement.exception.DuplicateResourceException;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
+import org.example.employeemanagement.mapper.EmployeeMapper;
 import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
@@ -24,7 +25,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -39,13 +39,13 @@ public class EmployeeService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
-
+    private final EmployeeMapper employeeMapper;
 
     public Page<EmployeeDto> getAll(Pageable pageable, Employee currentUser) {
         if (currentUser.getRole() == Role.ROLE_ADMIN) {
-            return employeeRepository.findAllWithDetails(pageable).map(this::toDto);
+            return employeeRepository.findAllWithDetails(pageable).map(employeeMapper::toDto);
         }
-        return employeeRepository.findByIdWithDetails(currentUser.getId(), pageable).map(this::toDto);
+        return employeeRepository.findByIdWithDetails(currentUser.getId(), pageable).map(employeeMapper::toDto);
     }
 
     public EmployeeDto getById(Long id, Employee currentUser) {
@@ -54,7 +54,7 @@ public class EmployeeService {
         if (currentUser.getRole() != Role.ROLE_ADMIN && !employee.getId().equals(currentUser.getId())) {
             throw new AccessDeniedException("You do not have permission to access another user's details");
         }
-        return toDto(employee);
+        return employeeMapper.toDto(employee);
     }
 
     @Transactional
@@ -74,18 +74,7 @@ public class EmployeeService {
                         .orElseThrow(() -> new ResourceNotFoundException("Department", "id", deptId)))
                 .orElse(null);
 
-        Employee e = Employee.builder()
-                .username(username)
-                .name(request.getName().trim())
-                .email(email)
-                .password(passwordEncoder.encode(request.getPassword()))
-                .role(Role.ROLE_EMPLOYEE)
-                .enabled(true)
-                .createdAt(Instant.now())
-                .hireDate(request.getHireDate())
-                .department(dept)
-                .build();
-
+        Employee e = employeeMapper.toEntity(request, passwordEncoder.encode(request.getPassword()), dept);
         Employee savedEmployee = employeeRepository.save(e);
 
         eventPublisher.publishEvent(
@@ -93,7 +82,7 @@ public class EmployeeService {
                         savedEmployee.getId(),
                         savedEmployee.getUsername()));
 
-        return toDto(savedEmployee);
+        return employeeMapper.toDto(savedEmployee);
     }
 
     @CacheEvict(cacheNames = "users", key = "#result.username")
@@ -106,7 +95,7 @@ public class EmployeeService {
                 .orElseThrow(() -> new ResourceNotFoundException("Department", "id", request.getDepartmentId()));
 
         employee.setDepartment(department);
-        return toDto(employeeRepository.save(employee));
+        return employeeMapper.toDto(employeeRepository.save(employee));
     }
 
     @CacheEvict(cacheNames = "users", key = "#result.username")
@@ -123,12 +112,8 @@ public class EmployeeService {
         Department dept = departmentRepository.findById(request.getDepartmentId())
                 .orElseThrow(() -> new ResourceNotFoundException("Department", "id", request.getDepartmentId()));
 
-        e.setDepartment(dept);
-        e.setName(request.getName().trim());
-        e.setEmail(email);
-        e.setHireDate(request.getHireDate());
-
-        return toDto(employeeRepository.save(e));
+        employeeMapper.updateEntity(request, dept, e);
+        return employeeMapper.toDto(employeeRepository.save(e));
     }
 
     @CacheEvict(cacheNames = "users", allEntries = true)
@@ -142,20 +127,5 @@ public class EmployeeService {
         }
         refreshTokenRepository.deleteByEmployeeId(id);
         employeeRepository.deleteById(id);
-    }
-
-    private EmployeeDto toDto(Employee e) {
-        Department dept = e.getDepartment();
-        return EmployeeDto.builder()
-                .employee_Id(e.getId())
-                .username(e.getUsername())
-                .name(e.getName())
-                .email(e.getEmail())
-                .hireDate(e.getHireDate())
-                .role(e.getRole().name())
-                .departmentId(dept != null ? dept.getId() : null)
-                .departmentName(dept != null ? dept.getName() : null)
-                .departmentCode(dept != null ? dept.getCode() : null)
-                .build();
     }
 }

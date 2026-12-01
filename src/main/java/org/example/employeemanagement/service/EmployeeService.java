@@ -8,11 +8,13 @@ import org.example.employeemanagement.dto.UpdateEmployeeRequest;
 import org.example.employeemanagement.entity.Department;
 import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.entity.Role;
+import org.example.employeemanagement.event.EmployeeCreatedEvent;
 import org.example.employeemanagement.exception.DuplicateResourceException;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -33,6 +35,7 @@ public class EmployeeService {
     private final DepartmentRepository departmentRepository;
     private final AttendanceRepository attendanceRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher eventPublisher;
 
 
     public Page<EmployeeDto> getAll(Pageable pageable, Employee currentUser) {
@@ -80,7 +83,18 @@ public class EmployeeService {
                 .department(dept)
                 .build();
 
-        return toDto(employeeRepository.save(e));
+//        return toDto(employeeRepository.save(e));
+
+        Employee savedEmployee = employeeRepository.save(e);
+
+        eventPublisher.publishEvent(
+                new EmployeeCreatedEvent(
+                        savedEmployee.getId(),
+                        savedEmployee.getUsername()
+                )
+        );
+
+        return toDto(savedEmployee);
     }
 
     @Transactional

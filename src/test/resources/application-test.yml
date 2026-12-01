@@ -17,5 +17,6 @@ security:
     access-expiration-ms: 900000
     issuer: employee-management-test
 
-rate-limit:
-  capacity: 100
+rate:
+  limit:
+    capacity: 100

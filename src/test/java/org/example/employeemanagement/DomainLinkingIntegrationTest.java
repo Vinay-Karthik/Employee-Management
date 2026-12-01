@@ -97,14 +97,18 @@ class DomainLinkingIntegrationTest {
                 .andExpect(jsonPath("$.content[0].employee_Id").value(aliceEmpId))
                 .andExpect(jsonPath("$.content[0].departmentCode").value("ENG"));
 
-        // Non-admin GET /employees/{id} succeeds for own record, returns 403 for another employee's record.
+        // Non-admin GET /employees/{id} succeeds for own record, returns clean 403 ErrorResponse for another employee.
         mockMvc.perform(get("/employees/" + aliceEmpId).header(AUTHORIZATION, "Bearer " + aliceToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Alice"))
                 .andExpect(jsonPath("$.departmentCode").value("ENG"));
 
         mockMvc.perform(get("/employees/" + bobEmpId).header(AUTHORIZATION, "Bearer " + aliceToken))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.error").value("Forbidden"))
+                .andExpect(jsonPath("$.message").value("You do not have permission to access another user's details"))
+                .andExpect(jsonPath("$.trace").doesNotExist());
 
         // Admin GET /employees returns all employees (admin + alice + bob = 3).
         mockMvc.perform(get("/employees").header(AUTHORIZATION, "Bearer " + adminToken))
@@ -210,7 +214,7 @@ class DomainLinkingIntegrationTest {
                 .andReturn();
         long carolAttId = body(carolAtt).get("attendance_id").asLong();
 
-        // Non-admin Carol cannot check in for Bob (403 Forbidden).
+        // Non-admin Carol cannot check in for Bob (clean 403 ErrorResponse without trace).
         mockMvc.perform(post("/attendance/check-in")
                         .header(AUTHORIZATION, "Bearer " + carolToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -218,7 +222,11 @@ class DomainLinkingIntegrationTest {
                                 "employeeId", bobId,
                                 "date", "2026-11-30",
                                 "checkIn", "09:15:00"))))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.error").value("Forbidden"))
+                .andExpect(jsonPath("$.message").value("You do not have permission to access another user's attendance"))
+                .andExpect(jsonPath("$.trace").doesNotExist());
 
         // Admin checks in Bob.
         MvcResult bobAtt = mockMvc.perform(post("/attendance/check-in")

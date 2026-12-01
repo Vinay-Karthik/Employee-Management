@@ -16,9 +16,13 @@ spring:
       hibernate:
         format_sql: true
 
-# Enable debug logging for local development
+
 logging:
   level:
     org.springframework.web: DEBUG
     org.hibernate.SQL: DEBUG
     org.hibernate.type.descriptor.sql.BasicBinder: TRACE
+
+rate:
+  limit:
+    capacity: ${RATE_LIMIT_CAPACITY:5}

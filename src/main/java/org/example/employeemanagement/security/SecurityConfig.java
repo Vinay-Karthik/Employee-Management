@@ -1,5 +1,7 @@
 package org.example.employeemanagement.security;
 
+import jakarta.servlet.Filter;
+import lombok.AllArgsConstructor;
 import org.example.employeemanagement.repository.EmployeeRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -23,16 +25,11 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
+@AllArgsConstructor
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
-    private final long rateLimitCapacity;
-
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter,
-                          @Value("${rate-limit.capacity:3}") long rateLimitCapacity) {
-        this.jwtAuthenticationFilter = jwtAuthenticationFilter;
-        this.rateLimitCapacity = rateLimitCapacity;
-    }
+    private final RateLimitFilter RateLimitFilter;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -41,7 +38,6 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.POST, "/employees", "/auth/login", "/auth/register-admin").permitAll()
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/actuator/health/**", "/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/attendance/check-in", "/attendance/check-out").authenticated()
                         .requestMatchers(HttpMethod.GET, "/employees/**", "/departments/**", "/attendance/**").authenticated()
@@ -50,7 +46,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/employees/**", "/departments/**", "/attendance/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterAfter(new RateLimitFilter(rateLimitCapacity), JwtAuthenticationFilter.class);
+                .addFilterAfter(RateLimitFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }

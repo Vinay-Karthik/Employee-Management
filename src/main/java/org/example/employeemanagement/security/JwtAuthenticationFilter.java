@@ -63,11 +63,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             var auth = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
             SecurityContextHolder.getContext().setAuthentication(auth);
          }
-         chain.doFilter(request, response);
       } catch (ExpiredJwtException ex) {
          throw new ExpiredJwtTimeException("Access token has expired");
       } catch (JwtException | IllegalArgumentException | UsernameNotFoundException ex) {
          throw new InvalidJwtException("Invalid access token");
       }
+      chain.doFilter(request, response);
    }
 }

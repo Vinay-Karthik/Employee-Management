@@ -62,6 +62,14 @@
             <scope>provided</scope>
         </dependency>
 
+        <!-- Spring Boot DevTools - automatic restart during local development -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-devtools</artifactId>
+            <scope>runtime</scope>
+            <optional>true</optional>
+        </dependency>
+
         <!-- Actuator - for monitoring and health checks -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -29,7 +29,7 @@ public class SecurityConfig {
     private final long rateLimitCapacity;
 
     public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter,
-                          @Value("${rate-limit.capacity:100}") long rateLimitCapacity) {
+                          @Value("${rate-limit.capacity:3}") long rateLimitCapacity) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.rateLimitCapacity = rateLimitCapacity;
     }

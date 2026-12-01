@@ -16,3 +16,6 @@ security:
     secret: dGVzdC1zZWNyZXQta2V5LWZvci1qdW5pdC10ZXN0cy0xMjM0NTY3OA==
     access-expiration-ms: 900000
     issuer: employee-management-test
+
+rate-limit:
+  capacity: 100

@@ -16,8 +16,8 @@ public class EmployeeCreatedEventListener {
    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
    public void handleEmployeeCreated(EmployeeCreatedEvent event) {
       log.info("Employee created successfully. ID: {}, Username: {}",
-              event.employeeId(),
-              event.username());
+              event.getEmployeeId(),
+              event.getUsername());
    }
 }
 

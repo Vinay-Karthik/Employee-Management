@@ -89,6 +89,11 @@ public class RefreshTokenService {
         }
     }
 
+    @Transactional
+    public int purgeUnwantedTokens() {
+        return refreshTokenRepository.deleteUnwantedTokens(Instant.now());
+    }
+
     public String hashToken(String rawToken) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");

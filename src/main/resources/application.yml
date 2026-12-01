@@ -23,6 +23,7 @@ security:
     secret: ${JWT_SECRET:ZGV2LW9ubHktc2VjcmV0LWNoYW5nZS1tZS1pbi1wcm9kdWN0aW9uLTEyMzQ1Ng==}
     access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:900000}
     refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+    refresh-cleanup-cron: ${JWT_REFRESH_CLEANUP_CRON:0 0 * * * *}
     issuer: ${JWT_ISSUER:employee-management}
 
 server:

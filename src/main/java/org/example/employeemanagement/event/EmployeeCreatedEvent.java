@@ -1,7 +1,11 @@
 package org.example.employeemanagement.event;
 
-public record EmployeeCreatedEvent(
-        Long employeeId,
-        String username
-) {
+import lombok.AllArgsConstructor;
+import lombok.Data;
+
+@Data
+@AllArgsConstructor
+public class EmployeeCreatedEvent{
+   private Long employeeId;
+   private String username;
 }

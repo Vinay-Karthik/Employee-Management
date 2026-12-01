@@ -38,6 +38,7 @@ public class EmployeeService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuditLogService auditLogService;
 
 
     public Page<EmployeeDto> getAll(Pageable pageable, Employee currentUser) {
@@ -92,6 +93,10 @@ public class EmployeeService {
                         savedEmployee.getId(),
                         savedEmployee.getUsername()));
 
+        auditLogService.record(
+                "CREATE_EMPLOYEE",
+                "Created employee id=" + savedEmployee.getId() + ", username=" + savedEmployee.getUsername());
+
         return toDto(savedEmployee);
     }
 
@@ -104,7 +109,11 @@ public class EmployeeService {
                 .orElseThrow(() -> new ResourceNotFoundException("Department", "id", request.getDepartmentId()));
 
         employee.setDepartment(department);
-        return toDto(employeeRepository.save(employee));
+        Employee saved = employeeRepository.save(employee);
+        auditLogService.record(
+                "ASSIGN_DEPARTMENT",
+                "Assigned employeeId=" + saved.getId() + " to departmentId=" + department.getId());
+        return toDto(saved);
     }
 
     @Transactional
@@ -125,7 +134,9 @@ public class EmployeeService {
         e.setEmail(email);
         e.setHireDate(request.getHireDate());
 
-        return toDto(employeeRepository.save(e));
+        Employee saved = employeeRepository.save(e);
+        auditLogService.record("UPDATE_EMPLOYEE", "Updated employee id=" + saved.getId());
+        return toDto(saved);
     }
 
     @Transactional
@@ -138,6 +149,7 @@ public class EmployeeService {
         }
         refreshTokenRepository.deleteByEmployeeId(id);
         employeeRepository.deleteById(id);
+        auditLogService.record("DELETE_EMPLOYEE", "Deleted employee id=" + id);
     }
 
     private EmployeeDto toDto(Employee e) {

@@ -6,6 +6,7 @@ import org.example.employeemanagement.repository.EmployeeRepository;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.web.config.EnableSpringDataWebSupport;
 import org.springframework.scheduling.annotation.EnableAsync;
@@ -20,6 +21,7 @@ import static org.springframework.data.web.config.EnableSpringDataWebSupport.Pag
 @SpringBootApplication
 @EnableAsync
 @EnableScheduling
+@EnableCaching
 @EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)
 public class EmployeeManagementApplication {
 

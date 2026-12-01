@@ -7,6 +7,8 @@ import org.example.employeemanagement.exception.DuplicateResourceException;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,7 @@ public class DepartmentService {
       return departmentRepository.findAll(pageable).map(this::toDto);
    }
 
+   @Cacheable(cacheNames = "departments", key = "#id")
    public DepartmentDto getById(Long id) {
       return departmentRepository.findById(id)
               .map(this::toDto)
@@ -52,6 +55,7 @@ public class DepartmentService {
       return toDto(departmentRepository.save(d));
    }
 
+   @CacheEvict(cacheNames = "departments", key = "#id")
    @Transactional
    public DepartmentDto update(Long id, DepartmentDto dto) {
       Department d = departmentRepository.findById(id)

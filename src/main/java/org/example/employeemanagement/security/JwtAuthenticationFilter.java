@@ -9,7 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.example.employeemanagement.exception.ExpiredJwtTimeException;
 import org.example.employeemanagement.exception.InvalidJwtException;
-import org.example.employeemanagement.repository.UserRepository;
+import org.example.employeemanagement.repository.EmployeeRepository;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -27,17 +27,18 @@ import java.io.IOException;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
-    private final UserRepository userRepository;
+    private final EmployeeRepository employeeRepository;
 
-    public JwtAuthenticationFilter(JwtService jwtService, UserRepository userRepository) {
+    public JwtAuthenticationFilter(JwtService jwtService, EmployeeRepository employeeRepository) {
         this.jwtService = jwtService;
-        this.userRepository = userRepository;
+        this.employeeRepository = employeeRepository;
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath();
-        return "/auth/login".equals(path) || "/auth/register".equals(path);
+        return "/auth/login".equals(path)
+                || ("/employees".equals(path) && "POST".equalsIgnoreCase(request.getMethod()));
     }
 
     @Override
@@ -54,7 +55,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String username = claims.getSubject();
 
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                UserDetails user = userRepository.findByUsername(username)
+                UserDetails user = employeeRepository.findByUsername(username)
                         .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
                 if (!user.isEnabled()) {
                     throw new DisabledException("User account is disabled");

@@ -1,6 +1,6 @@
 package org.example.employeemanagement.security;
 
-import org.example.employeemanagement.repository.UserRepository;
+import org.example.employeemanagement.repository.EmployeeRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,12 +40,12 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login", "/auth/register-admin").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/employees", "/auth/login", "/auth/register-admin").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/actuator/health/**", "/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/attendance/check-in", "/attendance/check-out").authenticated()
                         .requestMatchers(HttpMethod.GET, "/employees/**", "/departments/**", "/attendance/**").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/employees/**", "/departments/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/departments/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/employees/**", "/departments/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/employees/**", "/departments/**", "/attendance/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
@@ -56,8 +56,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    public UserDetailsService userDetailsService(UserRepository userRepository) {
-        return username -> userRepository.findByUsername(username)
+    public UserDetailsService userDetailsService(EmployeeRepository employeeRepository) {
+        return username -> employeeRepository.findByUsername(username)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
     }
 

@@ -4,12 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletException;
 import jakarta.validation.ConstraintViolationException;
+import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.entity.Role;
-import org.example.employeemanagement.entity.User;
 import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
-import org.example.employeemanagement.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,9 +51,6 @@ class DomainLinkingIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
     private EmployeeRepository employeeRepository;
 
     @Autowired
@@ -69,15 +66,16 @@ class DomainLinkingIntegrationTest {
         attendanceRepository.deleteAll();
         employeeRepository.deleteAll();
         departmentRepository.deleteAll();
-        userRepository.deleteAll();
 
-        userRepository.save(User.builder()
+        employeeRepository.save(Employee.builder()
                 .username("admin")
+                .name("Admin")
                 .email("admin@example.com")
                 .password(passwordEncoder.encode("adminpass123"))
                 .role(Role.ROLE_ADMIN)
                 .enabled(true)
                 .createdAt(Instant.now())
+                .hireDate(LocalDate.of(2025, 1, 1))
                 .build());
 
         adminToken = loginAndGetToken("admin", "adminpass123");
@@ -85,33 +83,22 @@ class DomainLinkingIntegrationTest {
 
     @Test
     void nonAdminCanOnlyAccessOwnEmployeeDetailsAndCannotViewOtherUsers() throws Exception {
-        mockMvc.perform(post("/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "username", "alice",
-                                "email", "alice@example.com",
-                                "password", "password123"))))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.username").value("alice"))
-                .andExpect(jsonPath("$.employeeId").doesNotExist())
-                .andExpect(jsonPath("$.accessToken").doesNotExist());
-
-        assertEquals(0, employeeRepository.count());
+        long aliceEmpId = createEmployee("alice", "Alice", "alice@example.com", "password123", "2025-01-15");
+        long bobEmpId = createEmployee("bob", "Bob", "bob@example.com", "password123", "2025-01-15");
 
         long deptId = createDepartment("Engineering", "eng");
-        long aliceEmpId = createEmployee("Alice", "alice@example.com", "2025-01-15", deptId);
-        long bobEmpId = createEmployee("Bob", "bob@example.com", "2025-01-15", deptId);
+        assignDepartment(aliceEmpId, "Alice", "alice@example.com", "2025-01-15", deptId);
 
         String aliceToken = loginAndGetToken("alice", "password123");
 
-        // Non-admin GET /employees returns only their own matching employee record.
+        // Non-admin GET /employees returns only their own employee record.
         mockMvc.perform(get("/employees").header(AUTHORIZATION, "Bearer " + aliceToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(aliceEmpId))
-                .andExpect(jsonPath("$.content[0].email").value("alice@example.com"));
+                .andExpect(jsonPath("$.content[0].departmentCode").value("ENG"));
 
-        // Non-admin GET /employees/{id} succeeds for own record, returns 403 for another user's record.
+        // Non-admin GET /employees/{id} succeeds for own record, returns 403 for another employee's record.
         mockMvc.perform(get("/employees/" + aliceEmpId).header(AUTHORIZATION, "Bearer " + aliceToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Alice"))
@@ -120,42 +107,39 @@ class DomainLinkingIntegrationTest {
         mockMvc.perform(get("/employees/" + bobEmpId).header(AUTHORIZATION, "Bearer " + aliceToken))
                 .andExpect(status().isForbidden());
 
-        // Admin GET /employees returns all employees.
+        // Admin GET /employees returns all employees (admin + alice + bob = 3).
         mockMvc.perform(get("/employees").header(AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(2));
+                .andExpect(jsonPath("$.content.length()").value(3));
     }
 
     @Test
-    void employeeCreateValidatesRequiredFieldsAndUpdateReassignsDepartment() throws Exception {
-        long finDeptId = createDepartment("Finance", "FIN");
-        long empId = createEmployee("John Doe", "john.doe@example.com", "2025-01-15", finDeptId);
-        assertEquals(1, employeeRepository.count());
+    void employeeCreateValidatesRequiredFieldsAndAdminAssignsDepartmentViaPut() throws Exception {
+        long empId = createEmployee("johndoe", "John Doe", "john.doe@example.com", "password123", "2025-01-15");
+        assertEquals(2, employeeRepository.count());
 
         // Missing required fields on POST /employees fail Bean Validation with 400 Bad Request.
         mockMvc.perform(post("/employees")
-                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "departmentId", finDeptId))))
+                        .content("{\"name\":\"Missing Fields\"}"))
                 .andExpect(status().isBadRequest());
 
         // Duplicate email on POST /employees returns 409 Conflict.
         mockMvc.perform(post("/employees")
-                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "johnclone",
                                 "name", "John Clone",
                                 "email", "JOHN.DOE@example.com",
-                                "hireDate", "2025-01-15",
-                                "departmentId", finDeptId))))
+                                "password", "password123",
+                                "hireDate", "2025-01-15"))))
                 .andExpect(status().isConflict());
 
-        assertEquals(1, employeeRepository.count());
+        assertEquals(2, employeeRepository.count());
 
         long engDeptId = createDepartment("Engineering", "ENG");
 
-        // Updating via PUT /employees/{id} reassigns the employee's department cleanly.
+        // Admin assigns department using employee ID via PUT /employees/{id}.
         mockMvc.perform(put("/employees/" + empId)
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -169,14 +153,26 @@ class DomainLinkingIntegrationTest {
                 .andExpect(jsonPath("$.departmentId").value(engDeptId))
                 .andExpect(jsonPath("$.departmentCode").value("ENG"));
 
-        assertEquals(1, employeeRepository.count());
+        // Non-admin cannot call PUT /employees/{id} (403 Forbidden).
+        String johnToken = loginAndGetToken("johndoe", "password123");
+        mockMvc.perform(put("/employees/" + empId)
+                        .header(AUTHORIZATION, "Bearer " + johnToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "John Doe",
+                                "email", "john.doe@example.com",
+                                "hireDate", "2025-01-15",
+                                "departmentId", engDeptId))))
+                .andExpect(status().isForbidden());
     }
 
     @Test
     void attendanceEnforcesOwnershipForNonAdminAndTimeAndDeleteConstraints() throws Exception {
         long deptId = createDepartment("Payroll", "PAY");
-        long carolId = createEmployee("Carol", "carol.hr@example.com", "2025-02-01", deptId);
-        long bobId = createEmployee("Bob", "bob@example.com", "2025-02-01", deptId);
+        long carolId = createEmployee("carol", "Carol", "carol.hr@example.com", "password123", "2025-02-01");
+        long bobId = createEmployee("bob", "Bob", "bob@example.com", "password123", "2025-02-01");
+        assignDepartment(carolId, "Carol", "carol.hr@example.com", "2025-02-01", deptId);
+        assignDepartment(bobId, "Bob", "bob@example.com", "2025-02-01", deptId);
 
         // Omitting employeeId fails validation with 400 Bad Request.
         mockMvc.perform(post("/attendance/check-in")
@@ -195,14 +191,6 @@ class DomainLinkingIntegrationTest {
                                 "checkOut", "17:30:00"))))
                 .andExpect(status().isBadRequest());
 
-        // Register Carol as a normal ROLE_EMPLOYEE user matching her employee email.
-        mockMvc.perform(post("/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "username", "carol",
-                                "email", "carol.hr@example.com",
-                                "password", "password123"))))
-                .andExpect(status().isCreated());
         String carolToken = loginAndGetToken("carol", "password123");
 
         // Carol can check in for herself.
@@ -375,8 +363,22 @@ class DomainLinkingIntegrationTest {
         return body(result).get("id").asLong();
     }
 
-    private long createEmployee(String name, String email, String hireDate, long deptId) throws Exception {
+    private long createEmployee(String username, String name, String email, String password, String hireDate) throws Exception {
         MvcResult result = mockMvc.perform(post("/employees")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", username,
+                                "name", name,
+                                "email", email,
+                                "password", password,
+                                "hireDate", hireDate))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return body(result).get("id").asLong();
+    }
+
+    private void assignDepartment(long empId, String name, String email, String hireDate, long deptId) throws Exception {
+        mockMvc.perform(put("/employees/" + empId)
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -384,9 +386,7 @@ class DomainLinkingIntegrationTest {
                                 "email", email,
                                 "hireDate", hireDate,
                                 "departmentId", deptId))))
-                .andExpect(status().isCreated())
-                .andReturn();
-        return body(result).get("id").asLong();
+                .andExpect(status().isOk());
     }
 
     private JsonNode body(MvcResult result) throws Exception {

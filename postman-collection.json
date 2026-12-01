@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "8371d20a-2012-4fda-909d-3f7884f98b94",
     "name": "Employee Management API",
-    "description": "Postman collection (v2.1.0) for the Employee Management Spring Boot API with JWT authentication, Departments, Employees, and Attendance tracking.",
+    "description": "Postman collection (v2.1.0) for the Employee Management Spring Boot API with JWT authentication, unified Employee registration, Departments, and Attendance tracking.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "38723542"
   },
@@ -10,42 +10,6 @@
     {
       "name": "Authentication",
       "item": [
-        {
-          "name": "Register User",
-          "request": {
-            "auth": {
-              "type": "noauth"
-            },
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"john_doe\",\n  \"email\": \"john.doe@example.com\",\n  \"password\": \"password123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/auth/register",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "auth",
-                "register"
-              ]
-            },
-            "description": "Registers a new ROLE_EMPLOYEE user and returns UserResponse (no JWT). Call Login afterward to obtain a Bearer token."
-          },
-          "response": []
-        },
         {
           "name": "Register Admin (Bootstrap or ADMIN)",
           "request": {
@@ -285,7 +249,7 @@
       "name": "Employees",
       "item": [
         {
-          "name": "Create Employee (ADMIN)",
+          "name": "Create Employee",
           "event": [
             {
               "listen": "test",
@@ -301,6 +265,9 @@
             }
           ],
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "POST",
             "header": [
               {
@@ -310,7 +277,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"John Doe\",\n  \"email\": \"john.doe@example.com\",\n  \"hireDate\": \"2025-01-15\",\n  \"departmentId\": {{departmentId}}\n}",
+              "raw": "{\n  \"username\": \"john_doe\",\n  \"name\": \"John Doe\",\n  \"email\": \"john.doe@example.com\",\n  \"password\": \"password123\",\n  \"hireDate\": \"2025-01-15\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -326,7 +293,7 @@
                 "employees"
               ]
             },
-            "description": "Creates a new employee in the given department (name, email, hireDate, and departmentId are required)."
+            "description": "Public endpoint to create an employee with login credentials (returns employee id; departmentId is optional and can be assigned later by an ADMIN)."
           },
           "response": []
         },
@@ -358,7 +325,7 @@
                 }
               ]
             },
-            "description": "Returns all employees for ROLE_ADMIN, or only the employee matching the authenticated user's email for ROLE_EMPLOYEE."
+            "description": "Returns all employees for ROLE_ADMIN, or only the authenticated employee's own record for ROLE_EMPLOYEE."
           },
           "response": []
         },
@@ -377,12 +344,12 @@
                 "{{employeeId}}"
               ]
             },
-            "description": "Returns an employee by ID (ROLE_EMPLOYEE can only access the record matching their own email)."
+            "description": "Returns an employee by ID (ROLE_EMPLOYEE can only access their own employee ID)."
           },
           "response": []
         },
         {
-          "name": "Update Employee (ADMIN)",
+          "name": "Update / Assign Department (ADMIN)",
           "request": {
             "method": "PUT",
             "header": [
@@ -393,7 +360,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"John Doe Updated\",\n  \"email\": \"john.updated@example.com\",\n  \"hireDate\": \"2025-01-15\",\n  \"departmentId\": {{departmentId}}\n}",
+              "raw": "{\n  \"name\": \"John Doe\",\n  \"email\": \"john.doe@example.com\",\n  \"hireDate\": \"2025-01-15\",\n  \"departmentId\": {{departmentId}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -409,7 +376,8 @@
                 "employees",
                 "{{employeeId}}"
               ]
-            }
+            },
+            "description": "Assigns a department (and/or updates details) for an employee using their employeeId (ADMIN only)."
           },
           "response": []
         },
@@ -480,7 +448,7 @@
                 "check-in"
               ]
             },
-            "description": "Records check-in for the specified employeeId (ROLE_EMPLOYEE can only check in for their own matching email)."
+            "description": "Records check-in for the specified employeeId (ROLE_EMPLOYEE can only check in for their own employee ID)."
           },
           "response": []
         },
@@ -513,7 +481,7 @@
                 "check-out"
               ]
             },
-            "description": "Records check-out for the specified employeeId (ROLE_EMPLOYEE can only check out for their own matching email)."
+            "description": "Records check-out for the specified employeeId (ROLE_EMPLOYEE can only check out for their own employee ID)."
           },
           "response": []
         },
@@ -545,7 +513,7 @@
                 }
               ]
             },
-            "description": "Returns all attendance records for ROLE_ADMIN, or only the authenticated user's own records for ROLE_EMPLOYEE."
+            "description": "Returns all attendance records for ROLE_ADMIN, or only the authenticated employee's own records for ROLE_EMPLOYEE."
           },
           "response": []
         },
@@ -579,7 +547,7 @@
                 }
               ]
             },
-            "description": "Returns paginated attendance for the specified employeeId (ROLE_EMPLOYEE can only query their own matching email)."
+            "description": "Returns paginated attendance for the specified employeeId (ROLE_EMPLOYEE can only query their own employee ID)."
           },
           "response": []
         },
@@ -598,7 +566,7 @@
                 "{{attendanceId}}"
               ]
             },
-            "description": "Returns a single attendance record (ROLE_EMPLOYEE can only access their own matching email)."
+            "description": "Returns a single attendance record (ROLE_EMPLOYEE can only access their own attendance)."
           },
           "response": []
         },

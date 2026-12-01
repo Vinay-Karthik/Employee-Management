@@ -4,8 +4,8 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.security.WeakKeyException;
+import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.entity.Role;
-import org.example.employeemanagement.entity.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -19,15 +19,16 @@ class JwtServiceTest {
     private static final String ISSUER = "test-issuer";
 
     private JwtService jwtService;
-    private User user;
+    private Employee employee;
 
     @BeforeEach
     void setUp() {
         jwtService = new JwtService(SECRET, ISSUER, 60_000);
 
-        user = User.builder()
+        employee = Employee.builder()
                 .id(42L)
                 .username("alice")
+                .name("Alice")
                 .email("alice@example.com")
                 .password("hash")
                 .role(Role.ROLE_ADMIN)
@@ -36,7 +37,7 @@ class JwtServiceTest {
 
     @Test
     void issuesTokenWithExpectedClaims() {
-        String token = jwtService.generateAccessToken(user);
+        String token = jwtService.generateAccessToken(employee);
 
         Claims claims = jwtService.parse(token);
 
@@ -50,14 +51,14 @@ class JwtServiceTest {
     @Test
     void rejectsExpiredToken() {
         JwtService expiredService = new JwtService(SECRET, ISSUER, -1_000);
-        String token = expiredService.generateAccessToken(user);
+        String token = expiredService.generateAccessToken(employee);
 
         assertThrows(ExpiredJwtException.class, () -> jwtService.parse(token));
     }
 
     @Test
     void rejectsTamperedToken() {
-        String token = jwtService.generateAccessToken(user);
+        String token = jwtService.generateAccessToken(employee);
         int index = token.length() / 2;
         char replacement = token.charAt(index) == 'a' ? 'b' : 'a';
         String tampered = token.substring(0, index) + replacement + token.substring(index + 1);
@@ -69,7 +70,7 @@ class JwtServiceTest {
     void rejectsTokenSignedWithAnotherKey() {
         JwtService otherService = new JwtService(
                 "YW5vdGhlci10ZXN0LXNlY3JldC1rZXktbG9uZy1lbm91Z2gtMTIzNDU2Nzg5MA==", ISSUER, 60_000);
-        String token = otherService.generateAccessToken(user);
+        String token = otherService.generateAccessToken(employee);
 
         assertThrows(JwtException.class, () -> jwtService.parse(token));
     }

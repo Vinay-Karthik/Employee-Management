@@ -4,7 +4,6 @@ import org.example.employeemanagement.dto.EmployeeDto;
 import org.example.employeemanagement.entity.Department;
 import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.entity.Role;
-import org.example.employeemanagement.entity.User;
 import org.example.employeemanagement.exception.DuplicateResourceException;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.repository.AttendanceRepository;
@@ -13,10 +12,13 @@ import org.example.employeemanagement.repository.EmployeeRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Locale;
+import java.util.Optional;
 
 @Service
 @Transactional(readOnly = true)
@@ -25,28 +27,29 @@ public class EmployeeService {
     private final EmployeeRepository employeeRepository;
     private final DepartmentRepository departmentRepository;
     private final AttendanceRepository attendanceRepository;
+    private final PasswordEncoder passwordEncoder;
 
     public EmployeeService(EmployeeRepository employeeRepository,
                            DepartmentRepository departmentRepository,
-                           AttendanceRepository attendanceRepository) {
+                           AttendanceRepository attendanceRepository,
+                           PasswordEncoder passwordEncoder) {
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;
         this.attendanceRepository = attendanceRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
-    public Page<EmployeeDto> getAll(Pageable pageable, User currentUser) {
+    public Page<EmployeeDto> getAll(Pageable pageable, Employee currentUser) {
         if (currentUser.getRole() == Role.ROLE_ADMIN) {
             return employeeRepository.findAllWithDetails(pageable).map(this::toDto);
         }
-        return employeeRepository.findByEmailIgnoreCaseWithDetails(currentUser.getEmail(), pageable)
-                .map(this::toDto);
+        return employeeRepository.findByIdWithDetails(currentUser.getId(), pageable).map(this::toDto);
     }
 
-    public EmployeeDto getById(Long id, User currentUser) {
+    public EmployeeDto getById(Long id, Employee currentUser) {
         Employee employee = employeeRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", id));
-        if (currentUser.getRole() != Role.ROLE_ADMIN
-                && !employee.getEmail().equalsIgnoreCase(currentUser.getEmail())) {
+        if (currentUser.getRole() != Role.ROLE_ADMIN && !employee.getId().equals(currentUser.getId())) {
             throw new AccessDeniedException("You do not have permission to access another user's details");
         }
         return toDto(employee);
@@ -54,17 +57,29 @@ public class EmployeeService {
 
     @Transactional
     public EmployeeDto create(EmployeeDto dto) {
+        String username = dto.getUsername().trim();
         String email = dto.getEmail().trim().toLowerCase(Locale.ROOT);
+
+        if (employeeRepository.existsByUsername(username)) {
+            throw new DuplicateResourceException("Username is already taken");
+        }
         if (employeeRepository.existsByEmailIgnoreCase(email)) {
             throw new DuplicateResourceException("Employee email already exists: " + email);
         }
 
-        Department dept = departmentRepository.findById(dto.getDepartmentId())
-                .orElseThrow(() -> new ResourceNotFoundException("Department", "id", dto.getDepartmentId()));
+        Department dept = Optional.ofNullable(dto.getDepartmentId())
+                .map(deptId -> departmentRepository.findById(deptId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Department", "id", deptId)))
+                .orElse(null);
 
         Employee e = Employee.builder()
+                .username(username)
                 .name(dto.getName().trim())
                 .email(email)
+                .password(passwordEncoder.encode(dto.getPassword()))
+                .role(Role.ROLE_EMPLOYEE)
+                .enabled(true)
+                .createdAt(Instant.now())
                 .hireDate(dto.getHireDate())
                 .department(dept)
                 .build();
@@ -82,12 +97,10 @@ public class EmployeeService {
             throw new DuplicateResourceException("Employee email already exists: " + email);
         }
 
-        if (!e.getDepartment().getId().equals(dto.getDepartmentId())) {
-            Department dept = departmentRepository.findById(dto.getDepartmentId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Department", "id", dto.getDepartmentId()));
-            e.setDepartment(dept);
-        }
+        Department dept = departmentRepository.findById(dto.getDepartmentId())
+                .orElseThrow(() -> new ResourceNotFoundException("Department", "id", dto.getDepartmentId()));
 
+        e.setDepartment(dept);
         e.setName(dto.getName().trim());
         e.setEmail(email);
         e.setHireDate(dto.getHireDate());
@@ -110,12 +123,14 @@ public class EmployeeService {
         Department dept = e.getDepartment();
         return EmployeeDto.builder()
                 .id(e.getId())
+                .username(e.getUsername())
                 .name(e.getName())
                 .email(e.getEmail())
                 .hireDate(e.getHireDate())
-                .departmentId(dept.getId())
-                .departmentName(dept.getName())
-                .departmentCode(dept.getCode())
+                .role(e.getRole().name())
+                .departmentId(dept != null ? dept.getId() : null)
+                .departmentName(dept != null ? dept.getName() : null)
+                .departmentCode(dept != null ? dept.getCode() : null)
                 .build();
     }
 }

@@ -1,11 +1,11 @@
 package org.example.employeemanagement.controller;
 
 import jakarta.validation.Valid;
+import org.example.employeemanagement.dto.EmployeeDto;
 import org.example.employeemanagement.dto.auth.AuthResponse;
 import org.example.employeemanagement.dto.auth.LoginRequest;
 import org.example.employeemanagement.dto.auth.RegisterRequest;
-import org.example.employeemanagement.dto.auth.UserResponse;
-import org.example.employeemanagement.entity.User;
+import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.service.AuthService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -27,14 +27,9 @@ public class AuthController {
         this.authService = authService;
     }
 
-    @PostMapping("/register")
-    public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
-    }
-
     @PostMapping("/register-admin")
-    public ResponseEntity<UserResponse> registerAdmin(@Valid @RequestBody RegisterRequest request,
-                                                      @AuthenticationPrincipal User currentUser) {
+    public ResponseEntity<EmployeeDto> registerAdmin(@Valid @RequestBody RegisterRequest request,
+                                                     @AuthenticationPrincipal Employee currentUser) {
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.registerAdmin(request, currentUser));
     }
 

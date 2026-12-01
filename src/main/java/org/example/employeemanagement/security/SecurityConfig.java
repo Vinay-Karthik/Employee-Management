@@ -36,6 +36,9 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health/**", "/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/attendance/check-in", "/attendance/check-out").authenticated()
                         .requestMatchers(HttpMethod.GET, "/employees/**", "/departments/**", "/attendance/**").authenticated()
+//                        .requestMatchers(HttpMethod.POST, "/departments/**").hasRole("ADMIN")
+//                        .requestMatchers(HttpMethod.PUT, "/employees/**", "/departments/**").hasRole("ADMIN")
+//                        .requestMatchers(HttpMethod.DELETE, "/employees/**", "/departments/**", "/attendance/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(RateLimitFilter, JwtAuthenticationFilter.class);

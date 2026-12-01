@@ -24,7 +24,6 @@
         <connection/>
         <developerConnection/>
         <tag/>
-        <url/>
     </scm>
     <properties>
         <java.version>21</java.version>
@@ -34,6 +33,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+
+        <!-- Spring AOP - aspect-oriented programming support -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
         </dependency>
 
         <!-- Spring Data JPA - for database access -->

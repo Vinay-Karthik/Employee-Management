@@ -79,7 +79,7 @@ public class RefreshTokenService {
     }
 
     @Transactional
-    public String revokeToken(String rawToken) {
+    public void revokeToken(String rawToken) {
         RefreshToken existing = refreshTokenRepository.findByTokenHash(hashToken(rawToken))
                 .orElseThrow(() -> new InvalidRefreshTokenException("Invalid refresh token"));
 
@@ -87,7 +87,6 @@ public class RefreshTokenService {
             existing.setRevoked(true);
             refreshTokenRepository.save(existing);
         }
-        return existing.getEmployee().getUsername();
     }
 
     public String hashToken(String rawToken) {

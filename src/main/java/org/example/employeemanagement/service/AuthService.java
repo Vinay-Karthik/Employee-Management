@@ -32,7 +32,6 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
-    private final AuditLogService auditLogService;
 
     @Transactional
     public EmployeeDto registerAdmin(RegisterRequest request, Employee currentUser) {
@@ -68,11 +67,6 @@ public class AuthService {
                 .build();
 
         admin = employeeRepository.save(admin);
-        auditLogService.record(
-                currentUser != null ? currentUser.getUsername() : admin.getUsername(),
-                "REGISTER_ADMIN",
-                "Registered admin username=" + admin.getUsername());
-
         return EmployeeDto.builder()
                 .employee_Id(admin.getId())
                 .username(admin.getUsername())
@@ -98,21 +92,18 @@ public class AuthService {
         }
 
         String refreshToken = refreshTokenService.createToken(employee);
-        auditLogService.record(employee.getUsername(), "LOGIN", "User logged in");
         return buildAuthResponse(employee, refreshToken);
     }
 
     @Transactional
     public AuthResponse refresh(RefreshTokenRequest request) {
         RefreshTokenService.RotatedToken rotated = refreshTokenService.rotateToken(request.getRefreshToken().trim());
-        auditLogService.record(rotated.employee().getUsername(), "REFRESH_TOKEN", "Rotated refresh token");
         return buildAuthResponse(rotated.employee(), rotated.refreshToken());
     }
 
     @Transactional
     public void logout(RefreshTokenRequest request) {
-        String username = refreshTokenService.revokeToken(request.getRefreshToken().trim());
-        auditLogService.record(username, "LOGOUT", "Revoked refresh token");
+        refreshTokenService.revokeToken(request.getRefreshToken().trim());
     }
 
     private AuthResponse buildAuthResponse(Employee employee, String refreshToken) {

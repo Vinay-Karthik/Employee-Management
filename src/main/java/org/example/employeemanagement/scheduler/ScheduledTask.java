@@ -10,7 +10,6 @@ import java.time.LocalDateTime;
 @Slf4j
 public class ScheduledTask {
 
-
    @Scheduled(fixedRate = 60000)
    public void runTask() {
       log.info("Scheduled task executed at {}", LocalDateTime.now());

@@ -163,7 +163,7 @@ class DomainLinkingIntegrationTest {
                         .content("{\"departmentId\":" + engDeptId + "}"))
                 .andExpect(status().isBadRequest());
 
-        // Non-admin cannot call PUT /employees/assign-department (403 Forbidden).
+        // Non-admin cannot call PUT /employees/assign-department (403 Forbidden with clear message).
         String johnToken = loginAndGetToken("johndoe", "password123");
         mockMvc.perform(put("/employees/assign-department")
                         .header(AUTHORIZATION, "Bearer " + johnToken)
@@ -171,7 +171,10 @@ class DomainLinkingIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "employeeId", empId,
                                 "departmentId", engDeptId))))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.error").value("Forbidden"))
+                .andExpect(jsonPath("$.message").value("Only admins are allowed to perform this action"));
     }
 
     @Test
@@ -321,6 +324,13 @@ class DomainLinkingIntegrationTest {
 
         mockMvc.perform(get("/attendance/" + bobAttId).header(AUTHORIZATION, "Bearer " + carolToken))
                 .andExpect(status().isForbidden());
+
+        // Non-admin cannot delete attendance records; returns clear admin-only message.
+        mockMvc.perform(delete("/attendance/" + bobAttId).header(AUTHORIZATION, "Bearer " + carolToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.error").value("Forbidden"))
+                .andExpect(jsonPath("$.message").value("Only admins are allowed to perform this action"));
 
         // Cannot delete department with employees or employee with attendance.
         ServletException deleteDeptEx = assertThrows(ServletException.class, () ->

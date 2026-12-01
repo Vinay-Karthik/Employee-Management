@@ -22,7 +22,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
 
-    @Value("${rate.limit.capacity:100}")
+    @Value("${rate.limit.capacity:5}")
     private long capacity;
 
 

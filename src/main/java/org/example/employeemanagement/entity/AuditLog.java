@@ -18,8 +18,8 @@ public class AuditLog {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "actor", nullable = false, length = 100)
-    private String actor;
+    @Column(name = "user", nullable = false, length = 100)
+    private String user;
 
     @Column(name = "action", nullable = false, length = 100)
     private String action;
@@ -30,4 +30,5 @@ public class AuditLog {
     @Column(name = "created_at", nullable = false)
     @Builder.Default
     private Instant createdAt = Instant.now();
+
 }

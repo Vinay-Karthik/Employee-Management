@@ -25,9 +25,10 @@ public class AuditLogService {
     }
 
     @Transactional
-    public void record(String actor, String action, String details) {
-        auditLogRepository.save(AuditLog.builder()
-                .actor((actor == null || actor.isBlank()) ? "SYSTEM" : actor)
+    public void record(String user, String action, String details) {
+        auditLogRepository.save(
+        AuditLog.builder()
+                .user((user == null || user.isBlank()) ? "SYSTEM" : user)
                 .action(action)
                 .details(details)
                 .createdAt(Instant.now())
@@ -39,7 +40,7 @@ public class AuditLogService {
         return auditLogRepository.findAllByOrderByCreatedAtDesc(pageable)
                 .map(log -> AuditLogDto.builder()
                         .id(log.getId())
-                        .actor(log.getActor())
+                        .user(log.getUser())
                         .action(log.getAction())
                         .details(log.getDetails())
                         .createdAt(log.getCreatedAt())

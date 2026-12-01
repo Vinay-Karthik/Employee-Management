@@ -12,7 +12,7 @@ import java.time.Instant;
 public class AuditLogDto {
 
     private Long id;
-    private String actor;
+    private String user;
     private String action;
     private String details;
     private Instant createdAt;

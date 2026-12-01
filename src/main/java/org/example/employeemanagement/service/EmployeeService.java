@@ -15,6 +15,7 @@ import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
 import org.example.employeemanagement.repository.RefreshTokenRepository;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -95,6 +96,7 @@ public class EmployeeService {
         return toDto(savedEmployee);
     }
 
+    @CacheEvict(cacheNames = "users", key = "#result.username")
     @Transactional
     public EmployeeDto assignDepartment(AssignDepartmentRequest request) {
         Employee employee = employeeRepository.findByIdWithDetails(request.getEmployeeId())
@@ -107,6 +109,7 @@ public class EmployeeService {
         return toDto(employeeRepository.save(employee));
     }
 
+    @CacheEvict(cacheNames = "users", key = "#result.username")
     @Transactional
     public EmployeeDto update(Long id, UpdateEmployeeRequest request) {
         Employee e = employeeRepository.findByIdWithDetails(id)
@@ -128,6 +131,7 @@ public class EmployeeService {
         return toDto(employeeRepository.save(e));
     }
 
+    @CacheEvict(cacheNames = "users", allEntries = true)
     @Transactional
     public void delete(Long id) {
         if (!employeeRepository.existsById(id)) {

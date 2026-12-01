@@ -19,10 +19,15 @@ spring:
 
 logging:
   level:
-    org.springframework.web: INFO
+    org:
+      springframework:
+        security: DEBUG
+  file:
+    name: logs/application.log
 #    org.hibernate.SQL: DEBUG
 #    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
 
 rate:
   limit:
     capacity: ${RATE_LIMIT_CAPACITY:5}
+

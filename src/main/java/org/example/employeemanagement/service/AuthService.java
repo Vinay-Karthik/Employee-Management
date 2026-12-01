@@ -10,9 +10,9 @@ import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.entity.Role;
 import org.example.employeemanagement.entity.RotatedToken;
 import org.example.employeemanagement.exception.DuplicateResourceException;
-import org.example.employeemanagement.mapper.AuthMapper;
 import org.example.employeemanagement.mapper.EmployeeMapper;
 import org.example.employeemanagement.repository.EmployeeRepository;
+import org.example.employeemanagement.security.EmployeeUserDetails;
 import org.example.employeemanagement.security.JwtService;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -21,6 +21,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Locale;
 
 @Service
@@ -33,11 +35,10 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
-    private final AuthMapper authMapper;
     private final EmployeeMapper employeeMapper;
 
     @Transactional
-    public EmployeeDto registerAdmin(RegisterRequest request, Employee currentUser) {
+    public EmployeeDto registerAdmin(RegisterRequest request, EmployeeUserDetails currentUser) {
         if (employeeRepository.existsByRole(Role.ROLE_ADMIN)) {
             if (currentUser == null) {
                 throw new InsufficientAuthenticationException(
@@ -58,7 +59,17 @@ public class AuthService {
             throw new DuplicateResourceException("Email is already registered");
         }
 
-        Employee admin = authMapper.toAdminEntity(request, passwordEncoder.encode(request.getPassword()));
+        Employee admin = Employee.builder()
+                .username(username)
+                .name(username)
+                .email(email)
+                .password(passwordEncoder.encode(request.getPassword()))
+                .role(Role.ROLE_ADMIN)
+                .enabled(true)
+                .createdAt(Instant.now())
+                .hireDate(LocalDate.now())
+                .build();
+
         admin = employeeRepository.save(admin);
         return employeeMapper.toDto(admin);
     }
@@ -93,12 +104,14 @@ public class AuthService {
     }
 
     private AuthResponse buildAuthResponse(Employee employee, String refreshToken) {
-        return authMapper.toAuthResponse(
-                employee,
-                jwtService.generateAccessToken(employee),
-                refreshToken,
-                TOKEN_TYPE,
-                jwtService.getAccessExpirationSeconds()
-        );
+        EmployeeUserDetails userDetails = new EmployeeUserDetails(employee);
+        return AuthResponse.builder()
+                .accessToken(jwtService.generateAccessToken(userDetails))
+                .refreshToken(refreshToken)
+                .tokenType(TOKEN_TYPE)
+                .expiresIn(jwtService.getAccessExpirationSeconds())
+                .username(userDetails.getUsername())
+                .role(userDetails.getRole().name())
+                .build();
     }
 }

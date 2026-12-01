@@ -4,7 +4,6 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
-import org.example.employeemanagement.entity.Employee;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -29,12 +28,12 @@ public class JwtService {
       this.expirationTime = expirationTime;
    }
 
-   public String generateAccessToken(Employee employee) {
+   public String generateAccessToken(EmployeeUserDetails user) {
       Instant now = Instant.now();
       return Jwts.builder()
-              .subject(employee.getUsername())
-              .claim("uid", employee.getId())
-              .claim("role", employee.getRole().name())
+              .subject(user.getUsername())
+              .claim("uid", user.getId())
+              .claim("role", user.getRole().name())
               .issuer(issuer)
               .issuedAt(Date.from(now))
               .expiration(Date.from(now.plusMillis(expirationTime)))

@@ -49,7 +49,10 @@ public class DepartmentService {
             throw new DuplicateResourceException("Department code already exists: " + code);
         }
 
-        Department d = departmentMapper.toEntity(dto);
+        Department d = Department.builder()
+                .name(name)
+                .code(code)
+                .build();
         return departmentMapper.toDto(departmentRepository.save(d));
     }
 
@@ -69,7 +72,8 @@ public class DepartmentService {
             throw new DuplicateResourceException("Department code already exists: " + code);
         }
 
-        departmentMapper.updateEntity(dto, d);
+        d.setName(name);
+        d.setCode(code);
         return departmentMapper.toDto(departmentRepository.save(d));
     }
 

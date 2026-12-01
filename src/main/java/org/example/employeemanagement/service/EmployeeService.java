@@ -16,6 +16,7 @@ import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
 import org.example.employeemanagement.repository.RefreshTokenRepository;
+import org.example.employeemanagement.security.EmployeeUserDetails;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -25,6 +26,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -41,14 +43,14 @@ public class EmployeeService {
     private final ApplicationEventPublisher eventPublisher;
     private final EmployeeMapper employeeMapper;
 
-    public Page<EmployeeDto> getAll(Pageable pageable, Employee currentUser) {
+    public Page<EmployeeDto> getAll(Pageable pageable, EmployeeUserDetails currentUser) {
         if (currentUser.getRole() == Role.ROLE_ADMIN) {
             return employeeRepository.findAllWithDetails(pageable).map(employeeMapper::toDto);
         }
         return employeeRepository.findByIdWithDetails(currentUser.getId(), pageable).map(employeeMapper::toDto);
     }
 
-    public EmployeeDto getById(Long id, Employee currentUser) {
+    public EmployeeDto getById(Long id, EmployeeUserDetails currentUser) {
         Employee employee = employeeRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", id));
         if (currentUser.getRole() != Role.ROLE_ADMIN && !employee.getId().equals(currentUser.getId())) {
@@ -74,7 +76,18 @@ public class EmployeeService {
                         .orElseThrow(() -> new ResourceNotFoundException("Department", "id", deptId)))
                 .orElse(null);
 
-        Employee e = employeeMapper.toEntity(request, passwordEncoder.encode(request.getPassword()), dept);
+        Employee e = Employee.builder()
+                .username(username)
+                .name(request.getName().trim())
+                .email(email)
+                .password(passwordEncoder.encode(request.getPassword()))
+                .role(Role.ROLE_EMPLOYEE)
+                .enabled(true)
+                .createdAt(Instant.now())
+                .hireDate(request.getHireDate())
+                .department(dept)
+                .build();
+
         Employee savedEmployee = employeeRepository.save(e);
 
         eventPublisher.publishEvent(
@@ -112,7 +125,11 @@ public class EmployeeService {
         Department dept = departmentRepository.findById(request.getDepartmentId())
                 .orElseThrow(() -> new ResourceNotFoundException("Department", "id", request.getDepartmentId()));
 
-        employeeMapper.updateEntity(request, dept, e);
+        e.setDepartment(dept);
+        e.setName(request.getName().trim());
+        e.setEmail(email);
+        e.setHireDate(request.getHireDate());
+
         return employeeMapper.toDto(employeeRepository.save(e));
     }
 

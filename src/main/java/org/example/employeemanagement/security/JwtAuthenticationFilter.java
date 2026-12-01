@@ -9,11 +9,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.example.employeemanagement.exception.ExpiredJwtTimeException;
 import org.example.employeemanagement.exception.InvalidJwtException;
-import org.example.employeemanagement.repository.EmployeeRepository;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -27,11 +25,11 @@ import java.io.IOException;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
-    private final EmployeeRepository employeeRepository;
+    private final EmployeeUserDetailsService userDetailsService;
 
-    public JwtAuthenticationFilter(JwtService jwtService, EmployeeRepository employeeRepository) {
+    public JwtAuthenticationFilter(JwtService jwtService, EmployeeUserDetailsService userDetailsService) {
         this.jwtService = jwtService;
-        this.employeeRepository = employeeRepository;
+        this.userDetailsService = userDetailsService;
     }
 
     @Override
@@ -57,8 +55,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String username = claims.getSubject();
 
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                UserDetails user = employeeRepository.findByUsername(username)
-                        .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
+                EmployeeUserDetails user = userDetailsService.loadEmployeeUserByUsername(username);
                 if (!user.isEnabled()) {
                     throw new DisabledException("User account is disabled");
                 }

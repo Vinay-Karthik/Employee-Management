@@ -10,6 +10,7 @@ import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.mapper.AttendanceMapper;
 import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
+import org.example.employeemanagement.security.EmployeeUserDetails;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -30,7 +31,7 @@ public class AttendanceService {
    private final AttendanceMapper attendanceMapper;
 
    @Transactional(readOnly = true)
-   public Page<AttendanceDto> getAll(Pageable pageable, Employee currentUser) {
+   public Page<AttendanceDto> getAll(Pageable pageable, EmployeeUserDetails currentUser) {
       if (currentUser.getRole() == Role.ROLE_ADMIN) {
          return attendanceRepository.findAllWithDetails(pageable).map(attendanceMapper::toDto);
       }
@@ -38,7 +39,7 @@ public class AttendanceService {
    }
 
    @Transactional(readOnly = true)
-   public Page<AttendanceDto> getByEmployee(Long employeeId, Pageable pageable, Employee currentUser) {
+   public Page<AttendanceDto> getByEmployee(Long employeeId, Pageable pageable, EmployeeUserDetails currentUser) {
       Employee emp = employeeRepository.findById(employeeId)
               .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", employeeId));
       checkEmployeeAccess(emp, currentUser);
@@ -46,14 +47,14 @@ public class AttendanceService {
    }
 
    @Transactional(readOnly = true)
-   public AttendanceDto getById(Long id, Employee currentUser) {
+   public AttendanceDto getById(Long id, EmployeeUserDetails currentUser) {
       Attendance attendance = attendanceRepository.findByIdWithDetails(id)
               .orElseThrow(() -> new ResourceNotFoundException("Attendance", "id", id));
       checkEmployeeAccess(attendance.getEmployee(), currentUser);
       return attendanceMapper.toDto(attendance);
    }
 
-   public AttendanceDto checkIn(CheckInRequest req, Employee currentUser) {
+   public AttendanceDto checkIn(CheckInRequest req, EmployeeUserDetails currentUser) {
       Employee emp = employeeRepository.findByIdWithDetails(req.getEmployeeId())
               .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", req.getEmployeeId()));
       checkEmployeeAccess(emp, currentUser);
@@ -62,15 +63,17 @@ public class AttendanceService {
          throw new DuplicateResourceException("Attendance already recorded for employee on " + req.getDate());
       }
 
-      AttendanceStatus status = req.getCheckIn().isAfter(LATE_THRESHOLD)
-              ? AttendanceStatus.LATE
-              : AttendanceStatus.PRESENT;
-      Attendance a = attendanceMapper.toEntity(req, emp, status);
+      Attendance a = Attendance.builder()
+              .employee(emp)
+              .date(req.getDate())
+              .checkIn(req.getCheckIn())
+              .status(req.getCheckIn().isAfter(LATE_THRESHOLD) ? AttendanceStatus.LATE : AttendanceStatus.PRESENT)
+              .build();
 
       return attendanceMapper.toDto(attendanceRepository.save(a));
    }
 
-   public AttendanceDto checkOut(CheckOutRequest req, Employee currentUser) {
+   public AttendanceDto checkOut(CheckOutRequest req, EmployeeUserDetails currentUser) {
       Employee emp = employeeRepository.findById(req.getEmployeeId())
               .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", req.getEmployeeId()));
       checkEmployeeAccess(emp, currentUser);
@@ -97,7 +100,7 @@ public class AttendanceService {
       attendanceRepository.deleteById(id);
    }
 
-   private void checkEmployeeAccess(Employee employee, Employee currentUser) {
+   private void checkEmployeeAccess(Employee employee, EmployeeUserDetails currentUser) {
       if (currentUser.getRole() != Role.ROLE_ADMIN && !employee.getId().equals(currentUser.getId())) {
          throw new AccessDeniedException("You do not have permission to access another user's attendance");
       }

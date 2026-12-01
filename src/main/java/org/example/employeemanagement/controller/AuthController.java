@@ -6,7 +6,7 @@ import org.example.employeemanagement.dto.auth.AuthResponse;
 import org.example.employeemanagement.dto.auth.LoginRequest;
 import org.example.employeemanagement.dto.auth.RefreshTokenRequest;
 import org.example.employeemanagement.dto.auth.RegisterRequest;
-import org.example.employeemanagement.entity.Employee;
+import org.example.employeemanagement.security.EmployeeUserDetails;
 import org.example.employeemanagement.service.AuthService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,7 +30,7 @@ public class AuthController {
 
     @PostMapping("/register-admin")
     public ResponseEntity<EmployeeDto> registerAdmin(@Valid @RequestBody RegisterRequest request,
-                                                     @AuthenticationPrincipal Employee currentUser) {
+                                                     @AuthenticationPrincipal EmployeeUserDetails currentUser) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(authService.registerAdmin(request, currentUser));
     }

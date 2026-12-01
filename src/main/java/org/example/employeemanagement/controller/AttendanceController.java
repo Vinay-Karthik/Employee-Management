@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Positive;
 import org.example.employeemanagement.dto.AttendanceDto;
 import org.example.employeemanagement.dto.CheckInRequest;
 import org.example.employeemanagement.dto.CheckOutRequest;
-import org.example.employeemanagement.entity.Employee;
+import org.example.employeemanagement.security.EmployeeUserDetails;
 import org.example.employeemanagement.service.AttendanceService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -29,7 +29,7 @@ public class AttendanceController {
    @PostMapping("/check-in")
    public ResponseEntity<AttendanceDto> checkIn(
            @Valid @RequestBody CheckInRequest request,
-           @AuthenticationPrincipal Employee currentUser) {
+           @AuthenticationPrincipal EmployeeUserDetails currentUser) {
       return ResponseEntity.status(HttpStatus.CREATED)
               .body(attendanceService.checkIn(request, currentUser));
    }
@@ -37,14 +37,14 @@ public class AttendanceController {
    @PostMapping("/check-out")
    public ResponseEntity<AttendanceDto> checkOut(
            @Valid @RequestBody CheckOutRequest request,
-           @AuthenticationPrincipal Employee currentUser) {
+           @AuthenticationPrincipal EmployeeUserDetails currentUser) {
       return ResponseEntity.ok(attendanceService.checkOut(request, currentUser));
    }
 
    @GetMapping
    public ResponseEntity<Page<AttendanceDto>> getAll(
            @PageableDefault(page = 0, size = 10, sort = "date") Pageable pageable,
-           @AuthenticationPrincipal Employee currentUser) {
+           @AuthenticationPrincipal EmployeeUserDetails currentUser) {
       return ResponseEntity.ok(attendanceService.getAll(pageable, currentUser));
    }
 
@@ -52,14 +52,14 @@ public class AttendanceController {
    public ResponseEntity<Page<AttendanceDto>> getByEmployee(
            @PathVariable @Positive Long employeeId,
            @PageableDefault(page = 0, size = 10, sort = "date") Pageable pageable,
-           @AuthenticationPrincipal Employee currentUser) {
+           @AuthenticationPrincipal EmployeeUserDetails currentUser) {
       return ResponseEntity.ok(attendanceService.getByEmployee(employeeId, pageable, currentUser));
    }
 
    @GetMapping("/{id}")
    public ResponseEntity<AttendanceDto> getById(
            @PathVariable @Positive Long id,
-           @AuthenticationPrincipal Employee currentUser) {
+           @AuthenticationPrincipal EmployeeUserDetails currentUser) {
       return ResponseEntity.ok(attendanceService.getById(id, currentUser));
    }
 

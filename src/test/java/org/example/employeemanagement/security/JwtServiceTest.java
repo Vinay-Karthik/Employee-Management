@@ -19,13 +19,13 @@ class JwtServiceTest {
     private static final String ISSUER = "test-issuer";
 
     private JwtService jwtService;
-    private Employee employee;
+    private EmployeeUserDetails userDetails;
 
     @BeforeEach
     void setUp() {
         jwtService = new JwtService(SECRET, ISSUER, 60_000);
 
-        employee = Employee.builder()
+        Employee employee = Employee.builder()
                 .id(42L)
                 .username("alice")
                 .name("Alice")
@@ -33,11 +33,12 @@ class JwtServiceTest {
                 .password("hash")
                 .role(Role.ROLE_ADMIN)
                 .build();
+        userDetails = new EmployeeUserDetails(employee);
     }
 
     @Test
     void issuesTokenWithExpectedClaims() {
-        String token = jwtService.generateAccessToken(employee);
+        String token = jwtService.generateAccessToken(userDetails);
 
         Claims claims = jwtService.parse(token);
 
@@ -51,14 +52,14 @@ class JwtServiceTest {
     @Test
     void rejectsExpiredToken() {
         JwtService expiredService = new JwtService(SECRET, ISSUER, -1_000);
-        String token = expiredService.generateAccessToken(employee);
+        String token = expiredService.generateAccessToken(userDetails);
 
         assertThrows(ExpiredJwtException.class, () -> jwtService.parse(token));
     }
 
     @Test
     void rejectsTamperedToken() {
-        String token = jwtService.generateAccessToken(employee);
+        String token = jwtService.generateAccessToken(userDetails);
         int index = token.length() / 2;
         char replacement = token.charAt(index) == 'a' ? 'b' : 'a';
         String tampered = token.substring(0, index) + replacement + token.substring(index + 1);
@@ -70,7 +71,7 @@ class JwtServiceTest {
     void rejectsTokenSignedWithAnotherKey() {
         JwtService otherService = new JwtService(
                 "YW5vdGhlci10ZXN0LXNlY3JldC1rZXktbG9uZy1lbm91Z2gtMTIzNDU2Nzg5MA==", ISSUER, 60_000);
-        String token = otherService.generateAccessToken(employee);
+        String token = otherService.generateAccessToken(userDetails);
 
         assertThrows(JwtException.class, () -> jwtService.parse(token));
     }

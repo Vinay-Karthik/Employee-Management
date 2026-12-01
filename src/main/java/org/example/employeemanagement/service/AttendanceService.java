@@ -1,5 +1,6 @@
 package org.example.employeemanagement.service;
 
+import lombok.AllArgsConstructor;
 import org.example.employeemanagement.dto.AttendanceDto;
 import org.example.employeemanagement.dto.CheckInRequest;
 import org.example.employeemanagement.dto.CheckOutRequest;
@@ -22,17 +23,13 @@ import java.time.LocalTime;
 
 @Service
 @Transactional
+@AllArgsConstructor
 public class AttendanceService {
 
     private static final LocalTime LATE_THRESHOLD = LocalTime.of(9, 0);
 
     private final AttendanceRepository attendanceRepository;
     private final EmployeeRepository employeeRepository;
-
-    public AttendanceService(AttendanceRepository attendanceRepository, EmployeeRepository employeeRepository) {
-        this.attendanceRepository = attendanceRepository;
-        this.employeeRepository = employeeRepository;
-    }
 
     @Transactional(readOnly = true)
     public Page<AttendanceDto> getAll(Pageable pageable, Employee currentUser) {

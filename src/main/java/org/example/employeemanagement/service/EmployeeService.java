@@ -1,5 +1,6 @@
 package org.example.employeemanagement.service;
 
+import lombok.AllArgsConstructor;
 import org.example.employeemanagement.dto.AssignDepartmentRequest;
 import org.example.employeemanagement.dto.CreateEmployeeRequest;
 import org.example.employeemanagement.dto.EmployeeDto;
@@ -24,7 +25,8 @@ import java.util.Locale;
 import java.util.Optional;
 
 @Service
-@Transactional(readOnly = true)
+@Transactional
+@AllArgsConstructor
 public class EmployeeService {
 
     private final EmployeeRepository employeeRepository;
@@ -32,15 +34,6 @@ public class EmployeeService {
     private final AttendanceRepository attendanceRepository;
     private final PasswordEncoder passwordEncoder;
 
-    public EmployeeService(EmployeeRepository employeeRepository,
-                           DepartmentRepository departmentRepository,
-                           AttendanceRepository attendanceRepository,
-                           PasswordEncoder passwordEncoder) {
-        this.employeeRepository = employeeRepository;
-        this.departmentRepository = departmentRepository;
-        this.attendanceRepository = attendanceRepository;
-        this.passwordEncoder = passwordEncoder;
-    }
 
     public Page<EmployeeDto> getAll(Pageable pageable, Employee currentUser) {
         if (currentUser.getRole() == Role.ROLE_ADMIN) {

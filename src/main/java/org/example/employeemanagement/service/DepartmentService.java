@@ -1,5 +1,6 @@
 package org.example.employeemanagement.service;
 
+import lombok.AllArgsConstructor;
 import org.example.employeemanagement.dto.DepartmentDto;
 import org.example.employeemanagement.entity.Department;
 import org.example.employeemanagement.exception.DuplicateResourceException;
@@ -14,17 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Locale;
 
 @Service
-@Transactional(readOnly = true)
+@Transactional
+@AllArgsConstructor
 public class DepartmentService {
 
     private final DepartmentRepository departmentRepository;
     private final EmployeeRepository employeeRepository;
 
-    public DepartmentService(DepartmentRepository departmentRepository,
-                             EmployeeRepository employeeRepository) {
-        this.departmentRepository = departmentRepository;
-        this.employeeRepository = employeeRepository;
-    }
 
     public Page<DepartmentDto> getAll(Pageable pageable) {
         return departmentRepository.findAll(pageable).map(this::toDto);

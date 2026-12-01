@@ -23,46 +23,46 @@ import org.springframework.web.bind.annotation.*;
 @AllArgsConstructor
 public class EmployeeController {
 
-    private final EmployeeService employeeService;
+   private final EmployeeService employeeService;
 
-    @PostMapping
-    public ResponseEntity<EmployeeDto> create(@Valid @RequestBody CreateEmployeeRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(employeeService.create(request));
-    }
+   @PostMapping
+   public ResponseEntity<EmployeeDto> create(@Valid @RequestBody CreateEmployeeRequest request) {
+      return ResponseEntity.status(HttpStatus.CREATED).body(employeeService.create(request));
+   }
 
-    @GetMapping
-    public ResponseEntity<Page<EmployeeDto>> getAll(
-            @PageableDefault(page = 0, size = 10, sort = "name") Pageable pageable,
-            @AuthenticationPrincipal Employee currentUser) {
-        return ResponseEntity.ok(employeeService.getAll(pageable, currentUser));
-    }
+   @GetMapping
+   public ResponseEntity<Page<EmployeeDto>> getAll(
+           @PageableDefault(page = 0, size = 10, sort = "name") Pageable pageable,
+           @AuthenticationPrincipal Employee currentUser) {
+      return ResponseEntity.ok(employeeService.getAll(pageable, currentUser));
+   }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<EmployeeDto> getById(
-            @PathVariable @Positive Long id,
-            @AuthenticationPrincipal Employee currentUser) {
-        return ResponseEntity.ok(employeeService.getById(id, currentUser));
-    }
+   @GetMapping("/{id}")
+   public ResponseEntity<EmployeeDto> getById(
+           @PathVariable @Positive Long id,
+           @AuthenticationPrincipal Employee currentUser) {
+      return ResponseEntity.ok(employeeService.getById(id, currentUser));
+   }
 
-    @PutMapping("/assign-department")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<EmployeeDto> assignDepartment(
-            @Valid @RequestBody AssignDepartmentRequest request) {
-        return ResponseEntity.ok(employeeService.assignDepartment(request));
-    }
+   @PutMapping("/assign-department")
+   @PreAuthorize("hasRole('ADMIN')")
+   public ResponseEntity<EmployeeDto> assignDepartment(
+           @Valid @RequestBody AssignDepartmentRequest request) {
+      return ResponseEntity.ok(employeeService.assignDepartment(request));
+   }
 
-    @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<EmployeeDto> update(
-            @PathVariable @Positive Long id,
-            @Valid @RequestBody UpdateEmployeeRequest request) {
-        return ResponseEntity.ok(employeeService.update(id, request));
-    }
+   @PutMapping("/{id}")
+   @PreAuthorize("hasRole('ADMIN')")
+   public ResponseEntity<EmployeeDto> update(
+           @PathVariable @Positive Long id,
+           @Valid @RequestBody UpdateEmployeeRequest request) {
+      return ResponseEntity.ok(employeeService.update(id, request));
+   }
 
-    @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> delete(@PathVariable @Positive Long id) {
-        employeeService.delete(id);
-        return ResponseEntity.noContent().build();
-    }
+   @DeleteMapping("/{id}")
+   @PreAuthorize("hasRole('ADMIN')")
+   public ResponseEntity<Void> delete(@PathVariable @Positive Long id) {
+      employeeService.delete(id);
+      return ResponseEntity.noContent().build();
+   }
 }

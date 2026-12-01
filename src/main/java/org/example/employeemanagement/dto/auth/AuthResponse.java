@@ -1,10 +1,6 @@
 package org.example.employeemanagement.dto.auth;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
+import lombok.*;
 
 @Getter
 @Setter
@@ -13,9 +9,9 @@ import lombok.Setter;
 @Builder
 public class AuthResponse {
 
-    private String accessToken;
-    private String tokenType;
-    private long expiresIn;
-    private String username;
-    private String role;
+   private String accessToken;
+   private String tokenType;
+   private long expiresIn;
+   private String username;
+   private String role;
 }

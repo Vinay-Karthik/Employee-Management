@@ -23,37 +23,37 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @AllArgsConstructor
 public class SecurityConfig {
 
-    private final JwtAuthenticationFilter jwtAuthenticationFilter;
-    private final RateLimitFilter RateLimitFilter;
+   private final JwtAuthenticationFilter jwtAuthenticationFilter;
+   private final RateLimitFilter RateLimitFilter;
 
-    @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        http
-                .csrf(AbstractHttpConfigurer::disable)
-                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(a -> a
-                        .requestMatchers(HttpMethod.POST, "/employees", "/auth/login", "/auth/register-admin").permitAll()
-                        .requestMatchers("/actuator/health/**", "/error").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/attendance/check-in", "/attendance/check-out").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/employees/**", "/departments/**", "/attendance/**").authenticated()
+   @Bean
+   public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+      http
+              .csrf(AbstractHttpConfigurer::disable)
+              .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+              .authorizeHttpRequests(a -> a
+                      .requestMatchers(HttpMethod.POST, "/employees", "/auth/login", "/auth/register-admin").permitAll()
+                      .requestMatchers("/actuator/health/**", "/error").permitAll()
+                      .requestMatchers(HttpMethod.POST, "/attendance/check-in", "/attendance/check-out").authenticated()
+                      .requestMatchers(HttpMethod.GET, "/employees/**", "/departments/**", "/attendance/**").authenticated()
 //                        .requestMatchers(HttpMethod.POST, "/departments/**").hasRole("ADMIN")
 //                        .requestMatchers(HttpMethod.PUT, "/employees/**", "/departments/**").hasRole("ADMIN")
 //                        .requestMatchers(HttpMethod.DELETE, "/employees/**", "/departments/**", "/attendance/**").hasRole("ADMIN")
-                        .anyRequest().authenticated())
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterAfter(RateLimitFilter, JwtAuthenticationFilter.class);
+                      .anyRequest().authenticated())
+              .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+              .addFilterAfter(RateLimitFilter, JwtAuthenticationFilter.class);
 
-        return http.build();
-    }
+      return http.build();
+   }
 
-    @Bean
-    public UserDetailsService userDetailsService(EmployeeRepository employeeRepository) {
-        return username -> employeeRepository.findByUsername(username)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
-    }
+   @Bean
+   public UserDetailsService userDetailsService(EmployeeRepository employeeRepository) {
+      return username -> employeeRepository.findByUsername(username)
+              .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
+   }
 
-    @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
-    }
+   @Bean
+   public PasswordEncoder passwordEncoder() {
+      return new BCryptPasswordEncoder();
+   }
 }

@@ -16,40 +16,40 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/departments")
 public class DepartmentController {
 
-    private final DepartmentService departmentService;
+   private final DepartmentService departmentService;
 
-    public DepartmentController(DepartmentService departmentService) {
-        this.departmentService = departmentService;
-    }
+   public DepartmentController(DepartmentService departmentService) {
+      this.departmentService = departmentService;
+   }
 
-    @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<DepartmentDto> create(@Valid @RequestBody DepartmentDto dto) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(departmentService.create(dto));
-    }
+   @PostMapping
+   @PreAuthorize("hasRole('ADMIN')")
+   public ResponseEntity<DepartmentDto> create(@Valid @RequestBody DepartmentDto dto) {
+      return ResponseEntity.status(HttpStatus.CREATED).body(departmentService.create(dto));
+   }
 
-    @GetMapping
-    public ResponseEntity<Page<DepartmentDto>> getAll(
-            @PageableDefault(page = 0, size = 10, sort = "name") Pageable pageable) {
-        return ResponseEntity.ok(departmentService.getAll(pageable));
-    }
+   @GetMapping
+   public ResponseEntity<Page<DepartmentDto>> getAll(
+           @PageableDefault(page = 0, size = 10, sort = "name") Pageable pageable) {
+      return ResponseEntity.ok(departmentService.getAll(pageable));
+   }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<DepartmentDto> getById(@PathVariable @Positive Long id) {
-        return ResponseEntity.ok(departmentService.getById(id));
-    }
+   @GetMapping("/{id}")
+   public ResponseEntity<DepartmentDto> getById(@PathVariable @Positive Long id) {
+      return ResponseEntity.ok(departmentService.getById(id));
+   }
 
-    @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<DepartmentDto> update(@PathVariable @Positive Long id,
-                                                @Valid @RequestBody DepartmentDto dto) {
-        return ResponseEntity.ok(departmentService.update(id, dto));
-    }
+   @PutMapping("/{id}")
+   @PreAuthorize("hasRole('ADMIN')")
+   public ResponseEntity<DepartmentDto> update(@PathVariable @Positive Long id,
+                                               @Valid @RequestBody DepartmentDto dto) {
+      return ResponseEntity.ok(departmentService.update(id, dto));
+   }
 
-    @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> delete(@PathVariable @Positive Long id) {
-        departmentService.delete(id);
-        return ResponseEntity.noContent().build();
-    }
+   @DeleteMapping("/{id}")
+   @PreAuthorize("hasRole('ADMIN')")
+   public ResponseEntity<Void> delete(@PathVariable @Positive Long id) {
+      departmentService.delete(id);
+      return ResponseEntity.noContent().build();
+   }
 }

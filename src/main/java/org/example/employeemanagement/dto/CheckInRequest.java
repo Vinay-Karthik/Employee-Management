@@ -2,11 +2,7 @@ package org.example.employeemanagement.dto;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
+import lombok.*;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -18,13 +14,13 @@ import java.time.LocalTime;
 @Builder
 public class CheckInRequest {
 
-    @NotNull(message = "Employee ID is required")
-    @Positive(message = "Employee ID must be positive")
-    private Long employeeId;
+   @NotNull(message = "Employee ID is required")
+   @Positive(message = "Employee ID must be positive")
+   private Long employeeId;
 
-    @NotNull(message = "Attendance date is required")
-    private LocalDate date;
+   @NotNull(message = "Attendance date is required")
+   private LocalDate date;
 
-    @NotNull(message = "Check-in time is required")
-    private LocalTime checkIn;
+   @NotNull(message = "Check-in time is required")
+   private LocalTime checkIn;
 }

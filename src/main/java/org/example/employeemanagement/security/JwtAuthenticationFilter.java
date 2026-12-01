@@ -26,48 +26,48 @@ import java.io.IOException;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-    private final JwtService jwtService;
-    private final EmployeeRepository employeeRepository;
+   private final JwtService jwtService;
+   private final EmployeeRepository employeeRepository;
 
-    public JwtAuthenticationFilter(JwtService jwtService, EmployeeRepository employeeRepository) {
-        this.jwtService = jwtService;
-        this.employeeRepository = employeeRepository;
-    }
+   public JwtAuthenticationFilter(JwtService jwtService, EmployeeRepository employeeRepository) {
+      this.jwtService = jwtService;
+      this.employeeRepository = employeeRepository;
+   }
 
-    @Override
-    protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getServletPath();
-        return "/auth/login".equals(path)
-                || ("/employees".equals(path) && "POST".equalsIgnoreCase(request.getMethod()));
-    }
+   @Override
+   protected boolean shouldNotFilter(HttpServletRequest request) {
+      String path = request.getServletPath();
+      return "/auth/login".equals(path)
+              || ("/employees".equals(path) && "POST".equalsIgnoreCase(request.getMethod()));
+   }
 
-    @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
-        String header = request.getHeader("Authorization");
-        if (header == null || !header.startsWith("Bearer ")) {
-            chain.doFilter(request, response);
-            return;
-        }
+   @Override
+   protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
+      String header = request.getHeader("Authorization");
+      if (header == null || !header.startsWith("Bearer ")) {
+         chain.doFilter(request, response);
+         return;
+      }
 
-        String token = header.substring(7).trim();
-        try {
-            Claims claims = jwtService.parse(token);
-            String username = claims.getSubject();
+      String token = header.substring(7).trim();
+      try {
+         Claims claims = jwtService.parse(token);
+         String username = claims.getSubject();
 
-            if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                UserDetails user = employeeRepository.findByUsername(username)
-                        .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
-                if (!user.isEnabled()) {
-                    throw new DisabledException("User account is disabled");
-                }
-                var auth = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
-                SecurityContextHolder.getContext().setAuthentication(auth);
+         if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+            UserDetails user = employeeRepository.findByUsername(username)
+                    .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
+            if (!user.isEnabled()) {
+               throw new DisabledException("User account is disabled");
             }
-            chain.doFilter(request, response);
-        } catch (ExpiredJwtException ex) {
-            throw new ExpiredJwtTimeException("Access token has expired");
-        } catch (JwtException | IllegalArgumentException | UsernameNotFoundException ex) {
-            throw new InvalidJwtException("Invalid access token");
-        }
-    }
+            var auth = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
+            SecurityContextHolder.getContext().setAuthentication(auth);
+         }
+         chain.doFilter(request, response);
+      } catch (ExpiredJwtException ex) {
+         throw new ExpiredJwtTimeException("Access token has expired");
+      } catch (JwtException | IllegalArgumentException | UsernameNotFoundException ex) {
+         throw new InvalidJwtException("Invalid access token");
+      }
+   }
 }

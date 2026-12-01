@@ -20,53 +20,53 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/attendance")
 public class AttendanceController {
 
-    private final AttendanceService attendanceService;
+   private final AttendanceService attendanceService;
 
-    public AttendanceController(AttendanceService attendanceService) {
-        this.attendanceService = attendanceService;
-    }
+   public AttendanceController(AttendanceService attendanceService) {
+      this.attendanceService = attendanceService;
+   }
 
-    @PostMapping("/check-in")
-    public ResponseEntity<AttendanceDto> checkIn(
-            @Valid @RequestBody CheckInRequest request,
-            @AuthenticationPrincipal Employee currentUser) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(attendanceService.checkIn(request, currentUser));
-    }
+   @PostMapping("/check-in")
+   public ResponseEntity<AttendanceDto> checkIn(
+           @Valid @RequestBody CheckInRequest request,
+           @AuthenticationPrincipal Employee currentUser) {
+      return ResponseEntity.status(HttpStatus.CREATED)
+              .body(attendanceService.checkIn(request, currentUser));
+   }
 
-    @PostMapping("/check-out")
-    public ResponseEntity<AttendanceDto> checkOut(
-            @Valid @RequestBody CheckOutRequest request,
-            @AuthenticationPrincipal Employee currentUser) {
-        return ResponseEntity.ok(attendanceService.checkOut(request, currentUser));
-    }
+   @PostMapping("/check-out")
+   public ResponseEntity<AttendanceDto> checkOut(
+           @Valid @RequestBody CheckOutRequest request,
+           @AuthenticationPrincipal Employee currentUser) {
+      return ResponseEntity.ok(attendanceService.checkOut(request, currentUser));
+   }
 
-    @GetMapping
-    public ResponseEntity<Page<AttendanceDto>> getAll(
-            @PageableDefault(page = 0, size = 10, sort = "date") Pageable pageable,
-            @AuthenticationPrincipal Employee currentUser) {
-        return ResponseEntity.ok(attendanceService.getAll(pageable, currentUser));
-    }
+   @GetMapping
+   public ResponseEntity<Page<AttendanceDto>> getAll(
+           @PageableDefault(page = 0, size = 10, sort = "date") Pageable pageable,
+           @AuthenticationPrincipal Employee currentUser) {
+      return ResponseEntity.ok(attendanceService.getAll(pageable, currentUser));
+   }
 
-    @GetMapping("/employee/{employeeId}")
-    public ResponseEntity<Page<AttendanceDto>> getByEmployee(
-            @PathVariable @Positive Long employeeId,
-            @PageableDefault(page = 0, size = 10, sort = "date") Pageable pageable,
-            @AuthenticationPrincipal Employee currentUser) {
-        return ResponseEntity.ok(attendanceService.getByEmployee(employeeId, pageable, currentUser));
-    }
+   @GetMapping("/employee/{employeeId}")
+   public ResponseEntity<Page<AttendanceDto>> getByEmployee(
+           @PathVariable @Positive Long employeeId,
+           @PageableDefault(page = 0, size = 10, sort = "date") Pageable pageable,
+           @AuthenticationPrincipal Employee currentUser) {
+      return ResponseEntity.ok(attendanceService.getByEmployee(employeeId, pageable, currentUser));
+   }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<AttendanceDto> getById(
-            @PathVariable @Positive Long id,
-            @AuthenticationPrincipal Employee currentUser) {
-        return ResponseEntity.ok(attendanceService.getById(id, currentUser));
-    }
+   @GetMapping("/{id}")
+   public ResponseEntity<AttendanceDto> getById(
+           @PathVariable @Positive Long id,
+           @AuthenticationPrincipal Employee currentUser) {
+      return ResponseEntity.ok(attendanceService.getById(id, currentUser));
+   }
 
-    @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> delete(@PathVariable @Positive Long id) {
-        attendanceService.delete(id);
-        return ResponseEntity.noContent().build();
-    }
+   @DeleteMapping("/{id}")
+   @PreAuthorize("hasRole('ADMIN')")
+   public ResponseEntity<Void> delete(@PathVariable @Positive Long id) {
+      attendanceService.delete(id);
+      return ResponseEntity.noContent().build();
+   }
 }

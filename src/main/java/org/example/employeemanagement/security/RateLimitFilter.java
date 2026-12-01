@@ -20,37 +20,37 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {
 
-    private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
+   private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
 
-    @Value("${rate.limit.capacity:5}")
-    private long capacity;
+   @Value("${rate.limit.capacity:5}")
+   private long capacity;
 
 
-    @Override
-    protected void doFilterInternal(HttpServletRequest request,
-                                    HttpServletResponse response,
-                                    FilterChain filterChain) throws ServletException, IOException {
+   @Override
+   protected void doFilterInternal(HttpServletRequest request,
+                                   HttpServletResponse response,
+                                   FilterChain filterChain) throws ServletException, IOException {
 
-        //String key = request.getRemoteAddr();
-        String key = SecurityContextHolder.getContext().getAuthentication() != null
-                ? SecurityContextHolder.getContext().getAuthentication().getName()
-                : request.getRemoteAddr();
-        Bucket bucket = buckets.computeIfAbsent(key, k -> createBucket());
+      //String key = request.getRemoteAddr();
+      String key = SecurityContextHolder.getContext().getAuthentication() != null
+              ? SecurityContextHolder.getContext().getAuthentication().getName()
+              : request.getRemoteAddr();
+      Bucket bucket = buckets.computeIfAbsent(key, k -> createBucket());
 
-        if (bucket.tryConsume(1)) {
-            filterChain.doFilter(request, response);
-            return;
-        }
+      if (bucket.tryConsume(1)) {
+         filterChain.doFilter(request, response);
+         return;
+      }
 
-        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-        response.getWriter().write("Too many requests");
-    }
+      response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+      response.getWriter().write("Too many requests");
+   }
 
-    private Bucket createBucket() {
-        Bandwidth limit = Bandwidth.builder()
-                .capacity(capacity)
-                .refillGreedy(capacity, Duration.ofMinutes(1))
-                .build();
-        return Bucket.builder().addLimit(limit).build();
-    }
+   private Bucket createBucket() {
+      Bandwidth limit = Bandwidth.builder()
+              .capacity(capacity)
+              .refillGreedy(capacity, Duration.ofMinutes(1))
+              .build();
+      return Bucket.builder().addLimit(limit).build();
+   }
 }

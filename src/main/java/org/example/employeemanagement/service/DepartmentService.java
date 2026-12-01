@@ -19,75 +19,75 @@ import java.util.Locale;
 @AllArgsConstructor
 public class DepartmentService {
 
-    private final DepartmentRepository departmentRepository;
-    private final EmployeeRepository employeeRepository;
+   private final DepartmentRepository departmentRepository;
+   private final EmployeeRepository employeeRepository;
 
 
-    public Page<DepartmentDto> getAll(Pageable pageable) {
-        return departmentRepository.findAll(pageable).map(this::toDto);
-    }
+   public Page<DepartmentDto> getAll(Pageable pageable) {
+      return departmentRepository.findAll(pageable).map(this::toDto);
+   }
 
-    public DepartmentDto getById(Long id) {
-        return departmentRepository.findById(id)
-                .map(this::toDto)
-                .orElseThrow(() -> new ResourceNotFoundException("Department", "id", id));
-    }
+   public DepartmentDto getById(Long id) {
+      return departmentRepository.findById(id)
+              .map(this::toDto)
+              .orElseThrow(() -> new ResourceNotFoundException("Department", "id", id));
+   }
 
-    @Transactional
-    public DepartmentDto create(DepartmentDto dto) {
-        String name = dto.getName().trim();
-        String code = dto.getCode().trim().toUpperCase(Locale.ROOT);
+   @Transactional
+   public DepartmentDto create(DepartmentDto dto) {
+      String name = dto.getName().trim();
+      String code = dto.getCode().trim().toUpperCase(Locale.ROOT);
 
-        if (departmentRepository.existsByNameIgnoreCase(name)) {
-            throw new DuplicateResourceException("Department name already exists: " + name);
-        }
-        if (departmentRepository.existsByCodeIgnoreCase(code)) {
-            throw new DuplicateResourceException("Department code already exists: " + code);
-        }
+      if (departmentRepository.existsByNameIgnoreCase(name)) {
+         throw new DuplicateResourceException("Department name already exists: " + name);
+      }
+      if (departmentRepository.existsByCodeIgnoreCase(code)) {
+         throw new DuplicateResourceException("Department code already exists: " + code);
+      }
 
-        Department d = Department.builder()
-                .name(name)
-                .code(code)
-                .build();
-        return toDto(departmentRepository.save(d));
-    }
+      Department d = Department.builder()
+              .name(name)
+              .code(code)
+              .build();
+      return toDto(departmentRepository.save(d));
+   }
 
-    @Transactional
-    public DepartmentDto update(Long id, DepartmentDto dto) {
-        Department d = departmentRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Department", "id", id));
+   @Transactional
+   public DepartmentDto update(Long id, DepartmentDto dto) {
+      Department d = departmentRepository.findById(id)
+              .orElseThrow(() -> new ResourceNotFoundException("Department", "id", id));
 
-        String name = dto.getName().trim();
-        String code = dto.getCode().trim().toUpperCase(Locale.ROOT);
+      String name = dto.getName().trim();
+      String code = dto.getCode().trim().toUpperCase(Locale.ROOT);
 
-        if (departmentRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
-            throw new DuplicateResourceException("Department name already exists: " + name);
-        }
-        if (departmentRepository.existsByCodeIgnoreCaseAndIdNot(code, id)) {
-            throw new DuplicateResourceException("Department code already exists: " + code);
-        }
+      if (departmentRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
+         throw new DuplicateResourceException("Department name already exists: " + name);
+      }
+      if (departmentRepository.existsByCodeIgnoreCaseAndIdNot(code, id)) {
+         throw new DuplicateResourceException("Department code already exists: " + code);
+      }
 
-        d.setName(name);
-        d.setCode(code);
-        return toDto(departmentRepository.save(d));
-    }
+      d.setName(name);
+      d.setCode(code);
+      return toDto(departmentRepository.save(d));
+   }
 
-    @Transactional
-    public void delete(Long id) {
-        if (!departmentRepository.existsById(id)) {
-            throw new ResourceNotFoundException("Department", "id", id);
-        }
-        if (employeeRepository.existsByDepartmentId(id)) {
-            throw new IllegalStateException("Cannot delete department with assigned employees");
-        }
-        departmentRepository.deleteById(id);
-    }
+   @Transactional
+   public void delete(Long id) {
+      if (!departmentRepository.existsById(id)) {
+         throw new ResourceNotFoundException("Department", "id", id);
+      }
+      if (employeeRepository.existsByDepartmentId(id)) {
+         throw new IllegalStateException("Cannot delete department with assigned employees");
+      }
+      departmentRepository.deleteById(id);
+   }
 
-    private DepartmentDto toDto(Department d) {
-        return DepartmentDto.builder()
-                .department_id(d.getId())
-                .name(d.getName())
-                .code(d.getCode())
-                .build();
-    }
+   private DepartmentDto toDto(Department d) {
+      return DepartmentDto.builder()
+              .department_id(d.getId())
+              .name(d.getName())
+              .code(d.getCode())
+              .build();
+   }
 }

@@ -19,21 +19,21 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/auth")
 public class AuthController {
 
-    private final AuthService authService;
+   private final AuthService authService;
 
-    public AuthController(AuthService authService) {
-        this.authService = authService;
-    }
+   public AuthController(AuthService authService) {
+      this.authService = authService;
+   }
 
-    @PostMapping("/register-admin")
-    public ResponseEntity<EmployeeDto> registerAdmin(@Valid @RequestBody RegisterRequest request,
-                                                     @AuthenticationPrincipal Employee currentUser) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(authService.registerAdmin(request, currentUser));
-    }
+   @PostMapping("/register-admin")
+   public ResponseEntity<EmployeeDto> registerAdmin(@Valid @RequestBody RegisterRequest request,
+                                                    @AuthenticationPrincipal Employee currentUser) {
+      return ResponseEntity.status(HttpStatus.CREATED)
+              .body(authService.registerAdmin(request, currentUser));
+   }
 
-    @PostMapping("/login")
-    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
-        return ResponseEntity.ok(authService.login(request));
-    }
+   @PostMapping("/login")
+   public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
+      return ResponseEntity.ok(authService.login(request));
+   }
 }

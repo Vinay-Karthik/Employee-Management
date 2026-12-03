@@ -2,53 +2,49 @@ package org.example.employeemanagement;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.example.employeemanagement.entity.Employee;
-import org.example.employeemanagement.entity.EmploymentStatus;
-import org.example.employeemanagement.entity.EmploymentType;
+import org.example.employeemanagement.entity.Admin;
 import org.example.employeemanagement.entity.Role;
 import org.example.employeemanagement.repository.*;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
 import org.springframework.http.MediaType;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.timeout;
-import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@TestPropertySource(properties = "app.notifications.enabled=true")
+@TestPropertySource(properties = {
+        "app.notifications.enabled=true",
+        "app.notifications.log-file=target/test-email-notifications.log"
+})
 class AsyncEmailNotificationIntegrationTest {
 
     private static final String AUTHORIZATION = "Authorization";
 
-    @MockitoBean
-    private JavaMailSender mailSender;
+    @Value("${app.notifications.log-file}")
+    private String notificationLogFile;
 
     @Autowired
     private MockMvc mockMvc;
@@ -58,6 +54,9 @@ class AsyncEmailNotificationIntegrationTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private AdminRepository adminRepository;
 
     @Autowired
     private EmployeeRepository employeeRepository;
@@ -97,27 +96,25 @@ class AsyncEmailNotificationIntegrationTest {
     @BeforeEach
     void setUp() throws Exception {
         cleanAllData();
+        Files.deleteIfExists(Path.of(notificationLogFile));
 
-        employeeRepository.save(Employee.builder()
-                .employeeCode("EMP-ADMIN")
+        adminRepository.save(Admin.builder()
                 .username("admin")
                 .name("Admin")
                 .email("admin@example.com")
                 .password(passwordEncoder.encode("adminpass123"))
                 .role(Role.ROLE_ADMIN)
-                .employmentType(EmploymentType.FULL_TIME)
-                .employmentStatus(EmploymentStatus.ACTIVE)
                 .enabled(true)
                 .createdAt(Instant.now())
-                .hireDate(LocalDate.of(2025, 1, 1))
                 .build());
 
         adminToken = login("admin", "adminpass123");
     }
 
     @AfterEach
-    void tearDown() {
+    void tearDown() throws IOException {
         cleanAllData();
+        Files.deleteIfExists(Path.of(notificationLogFile));
     }
 
     private void cleanAllData() {
@@ -140,12 +137,13 @@ class AsyncEmailNotificationIntegrationTest {
             employeeRepository.save(e);
         });
         employeeRepository.deleteAll();
+        adminRepository.deleteAll();
         departmentRepository.deleteAll();
     }
 
     @Test
-    void asyncEmailNotificationsAreSentOnEmployeeCreateLeaveDecisionsAndPayrollFinalization() throws Exception {
-        // 1. Create employee -> sends Welcome email asynchronously after commit
+    void asyncEmailNotificationsAreStoredInLogFileOnEmployeeCreateLeaveDecisionsAndPayrollFinalization() throws Exception {
+        // 1. Create employee -> writes Welcome email to log file asynchronously after commit
         MvcResult empRes = mockMvc.perform(post("/employees")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -159,7 +157,7 @@ class AsyncEmailNotificationIntegrationTest {
         long empId = body(empRes).get("employee_Id").asLong();
         String noraToken = login("nora", "password123");
 
-        // 2. Apply & Approve leave 1 + Apply & Reject leave 2 -> sends 2 leave decision emails
+        // 2. Apply & Approve leave 1 + Apply & Reject leave 2 -> writes 2 leave decision emails to log file
         MvcResult leave1 = mockMvc.perform(post("/leaves")
                         .header(AUTHORIZATION, "Bearer " + noraToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -190,7 +188,7 @@ class AsyncEmailNotificationIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of("decisionNotes", "Busy sprint"))))
                 .andExpect(status().isOk());
 
-        // 3. Configure salary, generate DRAFT payroll run (no email yet), then finalize (sends Payslip email)
+        // 3. Configure salary, generate DRAFT payroll run (no email yet), then finalize (logs Payslip email)
         mockMvc.perform(put("/employees/" + empId + "/salary-structure")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -212,20 +210,41 @@ class AsyncEmailNotificationIntegrationTest {
                         .header(AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk());
 
-        ArgumentCaptor<SimpleMailMessage> captor = ArgumentCaptor.forClass(SimpleMailMessage.class);
-        verify(mailSender, timeout(3000).times(4)).send(captor.capture());
+        String logContent = waitForLogEntries(Path.of(notificationLogFile), 4);
+        assertEquals(4, countOccurrences(logContent, "To: nora@example.com"));
+        assertTrue(logContent.contains("From: no-reply@employeemanagement.test"));
+        assertTrue(logContent.contains("Subject: Welcome to Employee Management"));
+        assertTrue(logContent.contains("Subject: Leave Request APPROVED (ANNUAL)"));
+        assertTrue(logContent.contains("Approved!"));
+        assertTrue(logContent.contains("Subject: Leave Request REJECTED (CASUAL)"));
+        assertTrue(logContent.contains("Busy sprint"));
+        assertTrue(logContent.contains("Subject: Payslip Available for 2026-11"));
+        assertTrue(logContent.contains("Net Pay: 3600.00"));
+    }
 
-        List<SimpleMailMessage> sent = captor.getAllValues();
-        assertEquals(4, sent.size());
-        sent.forEach(msg -> assertEquals("nora@example.com", Objects.requireNonNull(msg.getTo())[0]));
+    private String waitForLogEntries(Path path, int expectedEntries) throws Exception {
+        long deadline = System.currentTimeMillis() + 3000;
+        String content = "";
+        while (System.currentTimeMillis() < deadline) {
+            if (Files.exists(path)) {
+                content = Files.readString(path);
+                if (countOccurrences(content, "Subject:") >= expectedEntries) {
+                    return content;
+                }
+            }
+            Thread.sleep(50);
+        }
+        return content;
+    }
 
-        assertTrue(sent.stream().anyMatch(m -> "Welcome to Employee Management".equals(m.getSubject())));
-        assertTrue(sent.stream().anyMatch(m -> "Leave Request APPROVED (ANNUAL)".equals(m.getSubject())
-                && Objects.requireNonNull(m.getText()).contains("Approved!")));
-        assertTrue(sent.stream().anyMatch(m -> "Leave Request REJECTED (CASUAL)".equals(m.getSubject())
-                && Objects.requireNonNull(m.getText()).contains("Busy sprint")));
-        assertTrue(sent.stream().anyMatch(m -> "Payslip Available for 2026-11".equals(m.getSubject())
-                && Objects.requireNonNull(m.getText()).contains("Net Pay: 3600.00")));
+    private int countOccurrences(String text, String token) {
+        int count = 0;
+        int idx = 0;
+        while ((idx = text.indexOf(token, idx)) != -1) {
+            count++;
+            idx += token.length();
+        }
+        return count;
     }
 
     private String login(String username, String password) throws Exception {

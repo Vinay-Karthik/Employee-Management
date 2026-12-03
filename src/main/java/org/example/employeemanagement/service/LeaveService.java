@@ -34,6 +34,7 @@ public class LeaveService {
     private final LeaveBalanceRepository leaveBalanceRepository;
     private final LeaveRequestRepository leaveRequestRepository;
     private final EmployeeRepository employeeRepository;
+    private final AdminRepository adminRepository;
     private final HolidayRepository holidayRepository;
     private final AttendanceRepository attendanceRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -58,20 +59,36 @@ public class LeaveService {
         return leaveMapper.toPolicyDto(leavePolicyRepository.save(policy));
     }
 
-    public List<LeaveBalanceDto> getMyBalances(Integer year, EmployeeUserDetails currentUser) {
+    public LeaveBalanceSummaryDto getBalancesByEmployee(
+            Long employeeId,
+            Integer year,
+            EmployeeUserDetails currentUser) {
+        if (currentUser.getRole() != Role.ROLE_ADMIN && !employeeId.equals(currentUser.getId())) {
+            throw new AccessDeniedException("You do not have permission to view another employee's leave balances");
+        }
+
         int targetYear = year != null ? year : LocalDate.now().getYear();
-        Employee employee = employeeRepository.findById(currentUser.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", currentUser.getId()));
+        Employee employee = employeeRepository.findById(employeeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", employeeId));
 
         List<LeavePolicy> policies = leavePolicyRepository.findAll();
         for (LeavePolicy policy : policies) {
             getOrCreateBalance(employee, policy.getLeaveType(), targetYear, policy);
         }
 
-        return leaveBalanceRepository.findByEmployeeIdAndLeaveYearWithEmployee(employee.getId(), targetYear)
+        List<LeaveBalanceDto> balances = leaveBalanceRepository
+                .findByEmployeeIdAndLeaveYearOrderByLeaveTypeAsc(employee.getId(), targetYear)
                 .stream()
                 .map(leaveMapper::toBalanceDto)
                 .toList();
+
+        return LeaveBalanceSummaryDto.builder()
+                .employeeId(employee.getId())
+                .employeeCode(employee.getEmployeeCode())
+                .employeeName(employee.getName())
+                .leaveYear(targetYear)
+                .balances(balances)
+                .build();
     }
 
     public int initializeBalancesForYear(Integer year) {
@@ -96,9 +113,18 @@ public class LeaveService {
     }
 
     public LeaveRequestDto apply(ApplyLeaveRequest request, EmployeeUserDetails currentUser) {
-        Long targetEmployeeId = request.getEmployeeId() != null ? request.getEmployeeId() : currentUser.getId();
-        if (!targetEmployeeId.equals(currentUser.getId()) && currentUser.getRole() != Role.ROLE_ADMIN) {
-            throw new AccessDeniedException("You do not have permission to apply leave for another employee");
+        Long requestedEmployeeId = request.getEmployeeId();
+        final Long targetEmployeeId;
+        if (requestedEmployeeId == null) {
+            if (currentUser.isAdmin()) {
+                throw new IllegalArgumentException("employeeId is required when applying for leave as an admin");
+            }
+            targetEmployeeId = currentUser.getId();
+        } else {
+            if (!currentUser.isAdmin() && !requestedEmployeeId.equals(currentUser.getId())) {
+                throw new AccessDeniedException("You do not have permission to apply leave for another employee");
+            }
+            targetEmployeeId = requestedEmployeeId;
         }
 
         Employee employee = employeeRepository.findByIdWithDetails(targetEmployeeId)
@@ -184,9 +210,6 @@ public class LeaveService {
             throw new IllegalStateException("Only pending leave requests can be approved");
         }
 
-        Employee approver = employeeRepository.findById(currentUser.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", currentUser.getId()));
-
         LeaveBalance balance = leaveBalanceRepository.findByEmployeeIdAndLeaveTypeAndLeaveYear(
                         leaveRequest.getEmployee().getId(),
                         leaveRequest.getLeaveType(),
@@ -198,14 +221,28 @@ public class LeaveService {
         balance.setUsedDays(balance.getUsedDays().add(leaveRequest.getTotalDays()));
         leaveBalanceRepository.save(balance);
 
+        String approverName;
+        if (currentUser.isAdmin()) {
+            Admin approverAdmin = adminRepository.findById(currentUser.getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Admin", "id", currentUser.getId()));
+            leaveRequest.setApprover(null);
+            leaveRequest.setApproverAdmin(approverAdmin);
+            approverName = approverAdmin.getName();
+        } else {
+            Employee approver = employeeRepository.findById(currentUser.getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", currentUser.getId()));
+            leaveRequest.setApproverAdmin(null);
+            leaveRequest.setApprover(approver);
+            approverName = approver.getName();
+        }
+
         leaveRequest.setStatus(LeaveStatus.APPROVED);
-        leaveRequest.setApprover(approver);
         leaveRequest.setDecisionNotes(request != null ? trimToNull(request.getDecisionNotes()) : null);
         leaveRequest.setDecidedAt(Instant.now());
 
         LeaveRequest saved = leaveRequestRepository.save(leaveRequest);
         syncApprovedLeaveToAttendance(saved, getWorkingDates(saved.getStartDate(), saved.getEndDate()));
-        publishDecisionEvent(saved, approver.getName());
+        publishDecisionEvent(saved, approverName);
         return leaveMapper.toRequestDto(saved);
     }
 
@@ -219,9 +256,6 @@ public class LeaveService {
             throw new IllegalStateException("Only pending leave requests can be rejected");
         }
 
-        Employee approver = employeeRepository.findById(currentUser.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", currentUser.getId()));
-
         LeaveBalance balance = leaveBalanceRepository.findByEmployeeIdAndLeaveTypeAndLeaveYear(
                         leaveRequest.getEmployee().getId(),
                         leaveRequest.getLeaveType(),
@@ -232,13 +266,27 @@ public class LeaveService {
         balance.setPendingDays(newPending);
         leaveBalanceRepository.save(balance);
 
+        String approverName;
+        if (currentUser.isAdmin()) {
+            Admin approverAdmin = adminRepository.findById(currentUser.getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Admin", "id", currentUser.getId()));
+            leaveRequest.setApprover(null);
+            leaveRequest.setApproverAdmin(approverAdmin);
+            approverName = approverAdmin.getName();
+        } else {
+            Employee approver = employeeRepository.findById(currentUser.getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", currentUser.getId()));
+            leaveRequest.setApproverAdmin(null);
+            leaveRequest.setApprover(approver);
+            approverName = approver.getName();
+        }
+
         leaveRequest.setStatus(LeaveStatus.REJECTED);
-        leaveRequest.setApprover(approver);
         leaveRequest.setDecisionNotes(request != null ? trimToNull(request.getDecisionNotes()) : null);
         leaveRequest.setDecidedAt(Instant.now());
 
         LeaveRequest saved = leaveRequestRepository.save(leaveRequest);
-        publishDecisionEvent(saved, approver.getName());
+        publishDecisionEvent(saved, approverName);
         return leaveMapper.toRequestDto(saved);
     }
 
@@ -246,8 +294,8 @@ public class LeaveService {
         LeaveRequest leaveRequest = leaveRequestRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("LeaveRequest", "id", id));
 
-        boolean isOwner = leaveRequest.getEmployee().getId().equals(currentUser.getId());
-        if (!isOwner && currentUser.getRole() != Role.ROLE_ADMIN) {
+        boolean isOwner = !currentUser.isAdmin() && leaveRequest.getEmployee().getId().equals(currentUser.getId());
+        if (!isOwner && !currentUser.isAdmin()) {
             throw new AccessDeniedException("You do not have permission to cancel this leave request");
         }
 
@@ -408,13 +456,13 @@ public class LeaveService {
     }
 
     private void checkCanApproveOrReject(LeaveRequest leaveRequest, EmployeeUserDetails currentUser) {
+        if (currentUser.isAdmin()) {
+            return;
+        }
+
         Employee applicant = leaveRequest.getEmployee();
         if (applicant.getId().equals(currentUser.getId())) {
             throw new AccessDeniedException("You cannot approve or reject your own leave request");
-        }
-
-        if (currentUser.getRole() == Role.ROLE_ADMIN) {
-            return;
         }
 
         boolean isReportingManager = applicant.getManager() != null

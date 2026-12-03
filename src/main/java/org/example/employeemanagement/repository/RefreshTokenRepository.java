@@ -13,7 +13,12 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
 
     Optional<RefreshToken> findByTokenHash(String tokenHash);
 
+    @Query("SELECT rt FROM RefreshToken rt LEFT JOIN FETCH rt.employee LEFT JOIN FETCH rt.admin WHERE rt.tokenHash = :tokenHash")
+    Optional<RefreshToken> findByTokenHashWithPrincipal(@Param("tokenHash") String tokenHash);
+
     void deleteByEmployeeId(Long employeeId);
+
+    void deleteByAdminId(Long adminId);
 
     @Modifying
     @Query("DELETE FROM RefreshToken rt WHERE rt.revoked = true OR rt.expiryDate <= :cutoff")

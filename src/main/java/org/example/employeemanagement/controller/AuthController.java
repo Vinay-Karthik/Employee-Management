@@ -1,7 +1,8 @@
 package org.example.employeemanagement.controller;
 
 import jakarta.validation.Valid;
-import org.example.employeemanagement.dto.EmployeeDto;
+import org.example.employeemanagement.dto.AdminDto;
+import org.example.employeemanagement.dto.ChangePasswordRequest;
 import org.example.employeemanagement.dto.auth.AuthResponse;
 import org.example.employeemanagement.dto.auth.LoginRequest;
 import org.example.employeemanagement.dto.auth.RefreshTokenRequest;
@@ -29,8 +30,8 @@ public class AuthController {
     }
 
     @PostMapping("/register-admin")
-    public ResponseEntity<EmployeeDto> registerAdmin(@Valid @RequestBody RegisterRequest request,
-                                                     @AuthenticationPrincipal EmployeeUserDetails currentUser) {
+    public ResponseEntity<AdminDto> registerAdmin(@Valid @RequestBody RegisterRequest request,
+                                                  @AuthenticationPrincipal EmployeeUserDetails currentUser) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(authService.registerAdmin(request, currentUser));
     }
@@ -49,5 +50,13 @@ public class AuthController {
     public ResponseEntity<Map<String, String>> logout(@Valid @RequestBody RefreshTokenRequest request) {
         authService.logout(request);
         return ResponseEntity.ok(Map.of("message", "Logged out successfully"));
+    }
+
+    @PostMapping("/change-password")
+    public ResponseEntity<Map<String, String>> changePassword(
+            @Valid @RequestBody ChangePasswordRequest request,
+            @AuthenticationPrincipal EmployeeUserDetails currentUser) {
+        authService.changePassword(request, currentUser);
+        return ResponseEntity.ok(Map.of("message", "Password updated successfully"));
     }
 }

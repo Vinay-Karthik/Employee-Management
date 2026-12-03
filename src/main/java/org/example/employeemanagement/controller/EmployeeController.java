@@ -88,6 +88,7 @@ public class EmployeeController {
    }
 
    @PutMapping("/me")
+   @PreAuthorize("hasRole('EMPLOYEE')")
    public ResponseEntity<EmployeeDto> updateMyProfile(
            @Valid @RequestBody UpdateProfileRequest request,
            @AuthenticationPrincipal EmployeeUserDetails currentUser) {
@@ -95,6 +96,7 @@ public class EmployeeController {
    }
 
    @PostMapping("/me/change-password")
+   @PreAuthorize("hasRole('EMPLOYEE')")
    public ResponseEntity<Map<String, String>> changeMyPassword(
            @Valid @RequestBody ChangePasswordRequest request,
            @AuthenticationPrincipal EmployeeUserDetails currentUser) {

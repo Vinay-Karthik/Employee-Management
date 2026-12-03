@@ -1,8 +1,8 @@
 package org.example.employeemanagement;
 
-import org.example.employeemanagement.entity.Employee;
+import org.example.employeemanagement.entity.Admin;
 import org.example.employeemanagement.entity.Role;
-import org.example.employeemanagement.repository.EmployeeRepository;
+import org.example.employeemanagement.repository.AdminRepository;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -14,7 +14,6 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
-import java.time.LocalDate;
 
 import static org.springframework.data.web.config.EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO;
 
@@ -30,10 +29,10 @@ public class EmployeeManagementApplication {
    }
 
    @Bean
-   ApplicationRunner createDefaultAdmin(EmployeeRepository employeeRepository, PasswordEncoder passwordEncoder) {
+   ApplicationRunner createDefaultAdmin(AdminRepository adminRepository, PasswordEncoder passwordEncoder) {
       return args -> {
-         if (!employeeRepository.existsByRole(Role.ROLE_ADMIN)) {
-            employeeRepository.save(Employee.builder()
+         if (adminRepository.count() == 0) {
+            adminRepository.save(Admin.builder()
                     .username("admin")
                     .name("admin")
                     .email("admin@example.com")
@@ -41,7 +40,6 @@ public class EmployeeManagementApplication {
                     .role(Role.ROLE_ADMIN)
                     .enabled(true)
                     .createdAt(Instant.now())
-                    .hireDate(LocalDate.now())
                     .build());
          }
       };

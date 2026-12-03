@@ -2,8 +2,9 @@ package org.example.employeemanagement;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.example.employeemanagement.entity.Employee;
+import org.example.employeemanagement.entity.Admin;
 import org.example.employeemanagement.entity.Role;
+import org.example.employeemanagement.repository.AdminRepository;
 import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
@@ -21,7 +22,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.Map;
 import java.util.Objects;
 
@@ -50,6 +50,9 @@ class DomainLinkingIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
+    private AdminRepository adminRepository;
+
+    @Autowired
     private EmployeeRepository employeeRepository;
 
     @Autowired
@@ -72,9 +75,10 @@ class DomainLinkingIntegrationTest {
         refreshTokenRepository.deleteAll();
         attendanceRepository.deleteAll();
         employeeRepository.deleteAll();
+        adminRepository.deleteAll();
         departmentRepository.deleteAll();
 
-        employeeRepository.save(Employee.builder()
+        adminRepository.save(Admin.builder()
                 .username("admin")
                 .name("Admin")
                 .email("admin@example.com")
@@ -82,7 +86,6 @@ class DomainLinkingIntegrationTest {
                 .role(Role.ROLE_ADMIN)
                 .enabled(true)
                 .createdAt(Instant.now())
-                .hireDate(LocalDate.of(2025, 1, 1))
                 .build());
 
         adminToken = loginAndGetToken("admin", "adminpass123");
@@ -118,16 +121,16 @@ class DomainLinkingIntegrationTest {
                 .andExpect(jsonPath("$.message").value("You do not have permission to access another user's details"))
                 .andExpect(jsonPath("$.trace").doesNotExist());
 
-        // Admin GET /employees returns all employees (admin + alice + bob = 3).
+        // Admin GET /employees returns all employees (alice + bob = 2; admin is stored separately in admins).
         mockMvc.perform(get("/employees").header(AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(3));
+                .andExpect(jsonPath("$.content.length()").value(2));
     }
 
     @Test
     void employeeCreateValidatesRequiredFieldsAndAdminAssignsDepartmentWithOnlyIds() throws Exception {
         long empId = createEmployee("johndoe", "John Doe", "john.doe@example.com", "password123", "2025-01-15");
-        assertEquals(2, employeeRepository.count());
+        assertEquals(1, employeeRepository.count());
 
         // Missing required fields on POST /employees fail Bean Validation with 400 Bad Request.
         mockMvc.perform(post("/employees")
@@ -147,7 +150,7 @@ class DomainLinkingIntegrationTest {
                                 "hireDate", "2025-01-15"))))
                 .andExpect(status().isConflict());
 
-        assertEquals(2, employeeRepository.count());
+        assertEquals(1, employeeRepository.count());
 
         long engDeptId = createDepartment("Engineering", "ENG");
 

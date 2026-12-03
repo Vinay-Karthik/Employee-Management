@@ -2,10 +2,11 @@ package org.example.employeemanagement;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.example.employeemanagement.entity.Employee;
+import org.example.employeemanagement.entity.Admin;
 import org.example.employeemanagement.entity.RefreshToken;
 import org.example.employeemanagement.entity.Role;
 import org.example.employeemanagement.exception.InvalidJwtException;
+import org.example.employeemanagement.repository.AdminRepository;
 import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
@@ -24,13 +25,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.Map;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -49,6 +50,9 @@ class AuthFlowIntegrationTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private AdminRepository adminRepository;
 
     @Autowired
     private EmployeeRepository employeeRepository;
@@ -74,6 +78,7 @@ class AuthFlowIntegrationTest {
         refreshTokenRepository.deleteAll();
         attendanceRepository.deleteAll();
         employeeRepository.deleteAll();
+        adminRepository.deleteAll();
         departmentRepository.deleteAll();
     }
 
@@ -291,8 +296,8 @@ class AuthFlowIntegrationTest {
                         .content("{\"name\":\"Engineering\",\"code\":\"ENG\"}"))
                 .andExpect(status().isForbidden());
 
-        // Seed an administrator directly.
-        employeeRepository.save(Employee.builder()
+        // Seed an administrator directly in admins table.
+        adminRepository.save(Admin.builder()
                 .username("admin")
                 .name("Admin")
                 .email("admin@example.com")
@@ -300,7 +305,6 @@ class AuthFlowIntegrationTest {
                 .role(Role.ROLE_ADMIN)
                 .enabled(true)
                 .createdAt(Instant.now())
-                .hireDate(LocalDate.of(2025, 1, 1))
                 .build());
 
         MvcResult adminLogin = mockMvc.perform(post("/auth/login")
@@ -320,14 +324,23 @@ class AuthFlowIntegrationTest {
     }
 
     @Test
-    void adminBootstrapAndAdminOnlyAdminCreation() throws Exception {
-        // First admin can be created via API when no admin exists yet.
+    void adminBootstrapAndAdminOnlyEndpointsStaySeparateFromEmployees() throws Exception {
+        // First admin can be created via API when no admin exists yet; stored in admins table, NOT employees.
         mockMvc.perform(post("/auth/register-admin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerBody("superadmin", "superadmin@example.com", "adminpass123")))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.employee_Id").isNumber())
-                .andExpect(jsonPath("$.role").value("ROLE_ADMIN"));
+                .andExpect(jsonPath("$.id").isNumber())
+                .andExpect(jsonPath("$.username").value("superadmin"))
+                .andExpect(jsonPath("$.name").value("superadmin"))
+                .andExpect(jsonPath("$.email").value("superadmin@example.com"))
+                .andExpect(jsonPath("$.role").value("ROLE_ADMIN"))
+                .andExpect(jsonPath("$.enabled").value(true))
+                .andExpect(jsonPath("$.employee_Id").doesNotExist())
+                .andExpect(jsonPath("$.employeeCode").doesNotExist());
+
+        assertEquals(0, employeeRepository.count());
+        assertEquals(1, adminRepository.count());
 
         // Once an admin exists, unauthenticated calls to /auth/register-admin are rejected (401).
         mockMvc.perform(post("/auth/register-admin")
@@ -335,6 +348,48 @@ class AuthFlowIntegrationTest {
                         .content(registerBody("rogue", "rogue@example.com", "password123")))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401));
+
+        // Login as first admin -> GET /employees returns 0 employees; /admins & /admins/me work.
+        JsonNode adminLogin = body(mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginBody("superadmin", "adminpass123")))
+                .andExpect(status().isOk())
+                .andReturn());
+        String adminToken = adminLogin.get("accessToken").asText();
+        String adminRefresh = adminLogin.get("refreshToken").asText();
+
+        mockMvc.perform(get("/employees").header(AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(0));
+
+        mockMvc.perform(get("/admins").header(AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].username").value("superadmin"));
+
+        mockMvc.perform(get("/admins/me").header(AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("superadmin"))
+                .andExpect(jsonPath("$.role").value("ROLE_ADMIN"));
+
+        mockMvc.perform(put("/admins/me")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Super Admin Updated",
+                                "email", "superadmin.updated@example.com"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Super Admin Updated"))
+                .andExpect(jsonPath("$.email").value("superadmin.updated@example.com"));
+
+        // Admin cannot hit employee-only self-service endpoints even if IDs match (403).
+        mockMvc.perform(put("/employees/me")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Should Fail",
+                                "email", "fail@example.com"))))
+                .andExpect(status().isForbidden());
 
         // Create a normal employee directly and get their token.
         mockMvc.perform(post("/employees")
@@ -348,19 +403,15 @@ class AuthFlowIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn()).get("accessToken").asText();
 
-        // Non-admin cannot create another admin (403).
+        // Non-admin cannot access /admins endpoints or create another admin (403).
+        mockMvc.perform(get("/admins").header(AUTHORIZATION, "Bearer " + eveToken))
+                .andExpect(status().isForbidden());
+
         mockMvc.perform(post("/auth/register-admin")
                         .header(AUTHORIZATION, "Bearer " + eveToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerBody("rogue2", "rogue2@example.com", "password123")))
                 .andExpect(status().isForbidden());
-
-        // Login as first admin.
-        String adminToken = body(mockMvc.perform(post("/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(loginBody("superadmin", "adminpass123")))
-                .andExpect(status().isOk())
-                .andReturn()).get("accessToken").asText();
 
         // Existing admin can create another admin via /auth/register-admin (201).
         mockMvc.perform(post("/auth/register-admin")
@@ -368,7 +419,30 @@ class AuthFlowIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerBody("admin2", "admin2@example.com", "adminpass123")))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.username").value("admin2"))
                 .andExpect(jsonPath("$.role").value("ROLE_ADMIN"));
+
+        // Admin changes password via shared POST /auth/change-password -> revokes old refresh token & allows login with new password.
+        mockMvc.perform(post("/auth/change-password")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "currentPassword", "adminpass123",
+                                "newPassword", "newadminpass123"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Password updated successfully"));
+
+        mockMvc.perform(post("/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(refreshBody(adminRefresh)))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginBody("superadmin", "newadminpass123")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ROLE_ADMIN"))
+                .andExpect(jsonPath("$.accessToken").isNotEmpty());
     }
 
     private String createEmployeeBody(String username, String name, String email, String password, String hireDate) throws Exception {

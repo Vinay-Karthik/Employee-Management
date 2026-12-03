@@ -1,5 +1,8 @@
 # Test profile: in-memory H2 database so tests do not need a running MySQL server.
 spring:
+  jackson:
+    default-property-inclusion: non_null
+
   datasource:
     url: jdbc:h2:mem:employee_test;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
     username: sa
@@ -33,6 +36,7 @@ app:
   notifications:
     enabled: false
     from: "no-reply@employeemanagement.test"
+    log-file: "target/test-email-notifications.log"
 
 rate:
   limit:

@@ -48,6 +48,9 @@ class Phase3LeaveManagementIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
+    private AdminRepository adminRepository;
+
+    @Autowired
     private EmployeeRepository employeeRepository;
 
     @Autowired
@@ -83,18 +86,14 @@ class Phase3LeaveManagementIntegrationTest {
     void setUp() throws Exception {
         cleanAllData();
 
-        employeeRepository.save(Employee.builder()
-                .employeeCode("EMP-ADMIN")
+        adminRepository.save(Admin.builder()
                 .username("admin")
                 .name("Admin")
                 .email("admin@example.com")
                 .password(passwordEncoder.encode("adminpass123"))
                 .role(Role.ROLE_ADMIN)
-                .employmentType(EmploymentType.FULL_TIME)
-                .employmentStatus(EmploymentStatus.ACTIVE)
                 .enabled(true)
                 .createdAt(Instant.now())
-                .hireDate(LocalDate.of(2025, 1, 1))
                 .build());
 
         adminToken = login("admin", "adminpass123");
@@ -122,6 +121,7 @@ class Phase3LeaveManagementIntegrationTest {
             employeeRepository.save(e);
         });
         employeeRepository.deleteAll();
+        adminRepository.deleteAll();
         departmentRepository.deleteAll();
 
         // Restore default CASUAL policy in case a test updated it
@@ -192,13 +192,30 @@ class Phase3LeaveManagementIntegrationTest {
                 .andReturn();
         long leaveId = body(applyRes).get("id").asLong();
 
-        // Balance reflects 2 pending days
-        mockMvc.perform(get("/leaves/balances/my").param("year", "2026")
+        // Balance reflects 2 pending days with optimized non-repeated employee/year fields
+        mockMvc.perform(get("/leaves/balances/" + devId).param("year", "2026")
                         .header(AUTHORIZATION, "Bearer " + devToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.leaveType=='ANNUAL')].allocatedDays").value(20.0))
-                .andExpect(jsonPath("$[?(@.leaveType=='ANNUAL')].pendingDays").value(2.0))
-                .andExpect(jsonPath("$[?(@.leaveType=='ANNUAL')].remainingDays").value(18.0));
+                .andExpect(jsonPath("$.employeeId").value(devId))
+                .andExpect(jsonPath("$.employeeName").value("Dev User"))
+                .andExpect(jsonPath("$.leaveYear").value(2026))
+                .andExpect(jsonPath("$.balances[0].employeeId").doesNotExist())
+                .andExpect(jsonPath("$.balances[0].employeeCode").doesNotExist())
+                .andExpect(jsonPath("$.balances[0].employeeName").doesNotExist())
+                .andExpect(jsonPath("$.balances[0].leaveYear").doesNotExist())
+                .andExpect(jsonPath("$.balances[?(@.leaveType=='ANNUAL')].allocatedDays").value(20.0))
+                .andExpect(jsonPath("$.balances[?(@.leaveType=='ANNUAL')].pendingDays").value(2.0))
+                .andExpect(jsonPath("$.balances[?(@.leaveType=='ANNUAL')].remainingDays").value(18.0));
+
+        // Peer cannot view dev's balances (403), while admin can (200)
+        mockMvc.perform(get("/leaves/balances/" + devId).param("year", "2026")
+                        .header(AUTHORIZATION, "Bearer " + peerToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/leaves/balances/" + devId).param("year", "2026")
+                        .header(AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.employeeId").value(devId));
 
         // Overlapping request on 2026-11-27 returns 409 Conflict
         mockMvc.perform(post("/leaves")
@@ -253,15 +270,16 @@ class Phase3LeaveManagementIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"))
                 .andExpect(jsonPath("$.approverId").value(managerId))
+                .andExpect(jsonPath("$.approverRole").value("ROLE_EMPLOYEE"))
                 .andExpect(jsonPath("$.decisionNotes").value("Enjoy your break"));
 
         // Balance moved from pending (2) to used (2)
-        mockMvc.perform(get("/leaves/balances/my").param("year", "2026")
+        mockMvc.perform(get("/leaves/balances/" + devId).param("year", "2026")
                         .header(AUTHORIZATION, "Bearer " + devToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.leaveType=='ANNUAL')].usedDays").value(2.0))
-                .andExpect(jsonPath("$[?(@.leaveType=='ANNUAL')].pendingDays").value(0.0))
-                .andExpect(jsonPath("$[?(@.leaveType=='ANNUAL')].remainingDays").value(18.0));
+                .andExpect(jsonPath("$.balances[?(@.leaveType=='ANNUAL')].usedDays").value(2.0))
+                .andExpect(jsonPath("$.balances[?(@.leaveType=='ANNUAL')].pendingDays").value(0.0))
+                .andExpect(jsonPath("$.balances[?(@.leaveType=='ANNUAL')].remainingDays").value(18.0));
 
         // Attendance was synced as ON_LEAVE for 2026-11-25 and 2026-11-27 (not 2026-11-26 holiday)
         assertEquals(AttendanceStatus.ON_LEAVE,
@@ -321,13 +339,14 @@ class Phase3LeaveManagementIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("decisionNotes", "Sprint release week"))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("REJECTED"));
+                .andExpect(jsonPath("$.status").value("REJECTED"))
+                .andExpect(jsonPath("$.approverRole").value("ROLE_ADMIN"));
 
-        mockMvc.perform(get("/leaves/balances/my").param("year", "2026")
+        mockMvc.perform(get("/leaves/balances/" + empId).param("year", "2026")
                         .header(AUTHORIZATION, "Bearer " + saraToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.leaveType=='CASUAL')].pendingDays").value(0.0))
-                .andExpect(jsonPath("$[?(@.leaveType=='CASUAL')].remainingDays").value(5.0));
+                .andExpect(jsonPath("$.balances[?(@.leaveType=='CASUAL')].pendingDays").value(0.0))
+                .andExpect(jsonPath("$.balances[?(@.leaveType=='CASUAL')].remainingDays").value(5.0));
 
         // Approved leave in the past cannot be cancelled
         MvcResult pastReq = mockMvc.perform(post("/leaves")
@@ -375,21 +394,22 @@ class Phase3LeaveManagementIntegrationTest {
 
         assertTrue(attendanceRepository.findByEmployeeIdAndDate(empId, futureWeekday).isEmpty());
 
-        // Initialize next year's balances with carry-forward (ANNUAL carries forward max 5 days from futureWeekday's year)
+        // Initialize next year's balances with carry-forward (only for employees, not admins)
         int baseYear = futureWeekday.getYear();
-        mockMvc.perform(get("/leaves/balances/my").param("year", String.valueOf(baseYear))
+        mockMvc.perform(get("/leaves/balances/" + empId).param("year", String.valueOf(baseYear))
                         .header(AUTHORIZATION, "Bearer " + saraToken))
                 .andExpect(status().isOk());
 
         mockMvc.perform(post("/leaves/balances/initialize").param("year", String.valueOf(baseYear + 1))
                         .header(AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.year").value(baseYear + 1));
+                .andExpect(jsonPath("$.year").value(baseYear + 1))
+                .andExpect(jsonPath("$.createdBalances").value((int) leavePolicyRepository.count()));
 
-        mockMvc.perform(get("/leaves/balances/my").param("year", String.valueOf(baseYear + 1))
+        mockMvc.perform(get("/leaves/balances/" + empId).param("year", String.valueOf(baseYear + 1))
                         .header(AUTHORIZATION, "Bearer " + saraToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.leaveType=='ANNUAL')].allocatedDays").value(25.0));
+                .andExpect(jsonPath("$.balances[?(@.leaveType=='ANNUAL')].allocatedDays").value(25.0));
 
         // Admin updates CASUAL policy (non-admin gets 403)
         mockMvc.perform(put("/leaves/policies/CASUAL")

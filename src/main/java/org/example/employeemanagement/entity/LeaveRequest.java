@@ -14,7 +14,7 @@ import java.time.LocalDate;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@ToString(exclude = {"employee", "approver"})
+@ToString(exclude = {"employee", "approver", "approverAdmin"})
 public class LeaveRequest {
 
     @Id
@@ -52,6 +52,10 @@ public class LeaveRequest {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "approver_id")
     private Employee approver;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "approver_admin_id")
+    private Admin approverAdmin;
 
     @Column(name = "decision_notes", length = 500)
     private String decisionNotes;

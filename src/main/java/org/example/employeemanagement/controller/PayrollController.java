@@ -75,6 +75,7 @@ public class PayrollController {
     }
 
     @GetMapping("/my-payslips")
+    @PreAuthorize("hasRole('EMPLOYEE')")
     public ResponseEntity<Page<PayslipDto>> getMyPayslips(
             @PageableDefault(page = 0, size = 10, sort = "id") Pageable pageable,
             @AuthenticationPrincipal EmployeeUserDetails currentUser) {

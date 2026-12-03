@@ -2,7 +2,6 @@ package org.example.employeemanagement.repository;
 
 import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.entity.EmploymentStatus;
-import org.example.employeemanagement.entity.Role;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -58,8 +57,6 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSp
     boolean existsByManagerId(Long managerId);
 
     boolean existsByEmailIgnoreCaseAndIdNot(String email, Long id);
-
-    boolean existsByRole(Role role);
 
     long countByDepartmentId(Long departmentId);
 

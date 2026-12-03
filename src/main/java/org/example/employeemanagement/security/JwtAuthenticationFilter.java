@@ -53,9 +53,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             Claims claims = jwtService.parse(token);
             String username = claims.getSubject();
+            String role = claims.get("role", String.class);
 
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                EmployeeUserDetails user = userDetailsService.loadEmployeeUserByUsername(username);
+                EmployeeUserDetails user = userDetailsService.loadEmployeeUserByUsername(username, role);
                 if (!user.isEnabled()) {
                     throw new DisabledException("User account is disabled");
                 }

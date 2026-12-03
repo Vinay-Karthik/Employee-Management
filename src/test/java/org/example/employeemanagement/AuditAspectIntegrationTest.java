@@ -2,12 +2,9 @@ package org.example.employeemanagement;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.example.employeemanagement.entity.Employee;
+import org.example.employeemanagement.entity.Admin;
 import org.example.employeemanagement.entity.Role;
-import org.example.employeemanagement.repository.AttendanceRepository;
-import org.example.employeemanagement.repository.DepartmentRepository;
-import org.example.employeemanagement.repository.EmployeeRepository;
-import org.example.employeemanagement.repository.RefreshTokenRepository;
+import org.example.employeemanagement.repository.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,7 +21,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.Map;
 import java.util.Objects;
 
@@ -51,6 +47,9 @@ class AuditAspectIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
+    private AdminRepository adminRepository;
+
+    @Autowired
     private EmployeeRepository employeeRepository;
 
     @Autowired
@@ -72,8 +71,9 @@ class AuditAspectIntegrationTest {
         attendanceRepository.deleteAll();
         employeeRepository.deleteAll();
         departmentRepository.deleteAll();
+        adminRepository.deleteAll();
 
-        employeeRepository.save(Employee.builder()
+        adminRepository.save(Admin.builder()
                 .username("admin")
                 .name("Admin")
                 .email("admin@example.com")
@@ -81,7 +81,6 @@ class AuditAspectIntegrationTest {
                 .role(Role.ROLE_ADMIN)
                 .enabled(true)
                 .createdAt(Instant.now())
-                .hireDate(LocalDate.of(2025, 1, 1))
                 .build());
     }
 

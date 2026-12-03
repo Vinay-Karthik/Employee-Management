@@ -4,7 +4,7 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.security.WeakKeyException;
-import org.example.employeemanagement.entity.Employee;
+import org.example.employeemanagement.entity.Admin;
 import org.example.employeemanagement.entity.Role;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,7 +25,7 @@ class JwtServiceTest {
     void setUp() {
         jwtService = new JwtService(SECRET, ISSUER, 60_000);
 
-        Employee employee = Employee.builder()
+        Admin admin = Admin.builder()
                 .id(42L)
                 .username("alice")
                 .name("Alice")
@@ -33,7 +33,7 @@ class JwtServiceTest {
                 .password("hash")
                 .role(Role.ROLE_ADMIN)
                 .build();
-        userDetails = new EmployeeUserDetails(employee);
+        userDetails = new EmployeeUserDetails(admin);
     }
 
     @Test

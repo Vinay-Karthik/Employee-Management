@@ -13,11 +13,7 @@ import java.math.BigDecimal;
 public class LeaveBalanceDto {
 
     private Long id;
-    private Long employeeId;
-    private String employeeCode;
-    private String employeeName;
     private LeaveType leaveType;
-    private int leaveYear;
     private BigDecimal allocatedDays;
     private BigDecimal usedDays;
     private BigDecimal pendingDays;

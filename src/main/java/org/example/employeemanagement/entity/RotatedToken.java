@@ -1,4 +1,6 @@
 package org.example.employeemanagement.entity;
 
-public record RotatedToken(Employee employee, String refreshToken) {
+import org.example.employeemanagement.security.EmployeeUserDetails;
+
+public record RotatedToken(EmployeeUserDetails user, String refreshToken) {
 }

@@ -3,12 +3,9 @@ package org.example.employeemanagement;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManagerFactory;
-import org.example.employeemanagement.entity.Employee;
+import org.example.employeemanagement.entity.Admin;
 import org.example.employeemanagement.entity.Role;
-import org.example.employeemanagement.repository.AttendanceRepository;
-import org.example.employeemanagement.repository.DepartmentRepository;
-import org.example.employeemanagement.repository.EmployeeRepository;
-import org.example.employeemanagement.repository.RefreshTokenRepository;
+import org.example.employeemanagement.repository.*;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +22,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.Map;
 import java.util.Objects;
 
@@ -52,6 +48,9 @@ class UserCacheIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
+    private AdminRepository adminRepository;
+
+    @Autowired
     private EmployeeRepository employeeRepository;
 
     @Autowired
@@ -76,8 +75,9 @@ class UserCacheIntegrationTest {
         attendanceRepository.deleteAll();
         employeeRepository.deleteAll();
         departmentRepository.deleteAll();
+        adminRepository.deleteAll();
 
-        employeeRepository.save(Employee.builder()
+        adminRepository.save(Admin.builder()
                 .username("admin")
                 .name("Admin")
                 .email("admin@example.com")
@@ -85,12 +85,11 @@ class UserCacheIntegrationTest {
                 .role(Role.ROLE_ADMIN)
                 .enabled(true)
                 .createdAt(Instant.now())
-                .hireDate(LocalDate.of(2025, 1, 1))
                 .build());
     }
 
     @Test
-    void cachesEmployeeLookupAcrossRepeatedRequestsAndEvictsOnUpdateAndDelete() throws Exception {
+    void cachesEmployeeAndAdminLookupAcrossRepeatedRequestsAndEvictsOnUpdateAndDelete() throws Exception {
         MvcResult loginRes = mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -113,13 +112,13 @@ class UserCacheIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("ENG"));
 
-        assertNotNull(Objects.requireNonNull(cacheManager.getCache("users")).get("admin"));
+        assertNotNull(Objects.requireNonNull(cacheManager.getCache("admins")).get("admin"));
         assertNotNull(Objects.requireNonNull(cacheManager.getCache("departments")).get(deptId));
 
         Statistics stats = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         stats.clear();
 
-        // Next 4 requests hit both "users" and "departments" caches -> 0 SQL statements executed.
+        // Next 4 requests hit both "admins" and "departments" caches -> 0 SQL statements executed.
         for (int i = 0; i < 4; i++) {
             mockMvc.perform(get("/departments/" + deptId).header(AUTHORIZATION, "Bearer " + adminToken))
                     .andExpect(status().isOk())

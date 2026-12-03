@@ -33,11 +33,12 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
             + "LEFT JOIN FETCH e.manager "
             + "LEFT JOIN FETCH d.manager "
             + "LEFT JOIN FETCH r.approver "
+            + "LEFT JOIN FETCH r.approverAdmin "
             + "WHERE r.id = :id")
     Optional<LeaveRequest> findByIdWithDetails(@Param("id") Long id);
 
     @Query(
-            value = "SELECT r FROM LeaveRequest r LEFT JOIN FETCH r.employee e LEFT JOIN FETCH e.department LEFT JOIN FETCH r.approver WHERE e.id = :employeeId",
+            value = "SELECT r FROM LeaveRequest r LEFT JOIN FETCH r.employee e LEFT JOIN FETCH e.department LEFT JOIN FETCH r.approver LEFT JOIN FETCH r.approverAdmin WHERE e.id = :employeeId",
             countQuery = "SELECT COUNT(r) FROM LeaveRequest r WHERE r.employee.id = :employeeId")
     Page<LeaveRequest> findByEmployeeIdWithDetails(@Param("employeeId") Long employeeId, Pageable pageable);
 

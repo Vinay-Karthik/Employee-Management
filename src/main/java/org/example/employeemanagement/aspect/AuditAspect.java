@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 public class AuditAspect {
 
     @Pointcut("execution(* org.example.employeemanagement.service.AuthService.*(..)) || " +
+              "execution(* org.example.employeemanagement.service.AdminService.*(..)) || " +
               "execution(* org.example.employeemanagement.service.EmployeeService.*(..)) || " +
               "execution(* org.example.employeemanagement.service.DepartmentService.*(..)) || " +
               "execution(* org.example.employeemanagement.service.AttendanceService.*(..))")

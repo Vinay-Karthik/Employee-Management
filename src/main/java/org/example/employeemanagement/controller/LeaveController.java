@@ -38,17 +38,19 @@ public class LeaveController {
     }
 
     @GetMapping("/my")
+    @PreAuthorize("hasRole('EMPLOYEE')")
     public ResponseEntity<Page<LeaveRequestDto>> getMyRequests(
             @PageableDefault(page = 0, size = 10, sort = "createdAt") Pageable pageable,
             @AuthenticationPrincipal EmployeeUserDetails currentUser) {
         return ResponseEntity.ok(leaveService.getMyRequests(pageable, currentUser));
     }
 
-    @GetMapping("/balances/my")
-    public ResponseEntity<List<LeaveBalanceDto>> getMyBalances(
+    @GetMapping("/balances/{employeeId}")
+    public ResponseEntity<LeaveBalanceSummaryDto> getEmployeeBalances(
+            @PathVariable @Positive Long employeeId,
             @RequestParam(required = false) @Min(2000) @Max(2100) Integer year,
             @AuthenticationPrincipal EmployeeUserDetails currentUser) {
-        return ResponseEntity.ok(leaveService.getMyBalances(year, currentUser));
+        return ResponseEntity.ok(leaveService.getBalancesByEmployee(employeeId, year, currentUser));
     }
 
     @GetMapping

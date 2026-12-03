@@ -1,8 +1,7 @@
 package org.example.employeemanagement.security;
 
-import lombok.EqualsAndHashCode;
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
+import org.example.employeemanagement.entity.Admin;
 import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.entity.Role;
 import org.springframework.security.core.GrantedAuthority;
@@ -11,34 +10,64 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 
 @Getter
-@RequiredArgsConstructor
 public class EmployeeUserDetails implements UserDetails {
 
+    private final Long id;
+    private final String username;
+    private final String name;
+    private final String email;
+    private final String password;
+    private final Role role;
+    private final boolean enabled;
     private final Employee employee;
+    private final Admin admin;
 
-    public Long getId() {
-        return employee.getId();
+    public EmployeeUserDetails(Employee employee) {
+        Objects.requireNonNull(employee, "Employee must not be null");
+        this.id = employee.getId();
+        this.username = employee.getUsername();
+        this.name = employee.getName();
+        this.email = employee.getEmail();
+        this.password = employee.getPassword();
+        this.role = employee.getRole();
+        this.enabled = employee.isEnabled();
+        this.employee = employee;
+        this.admin = null;
     }
 
-    public Role getRole() {
-        return employee.getRole();
+    public EmployeeUserDetails(Admin admin) {
+        Objects.requireNonNull(admin, "Admin must not be null");
+        this.id = admin.getId();
+        this.username = admin.getUsername();
+        this.name = admin.getName();
+        this.email = admin.getEmail();
+        this.password = admin.getPassword();
+        this.role = admin.getRole();
+        this.enabled = admin.isEnabled();
+        this.employee = null;
+        this.admin = admin;
     }
 
-   @Override
+    public boolean isAdmin() {
+        return role == Role.ROLE_ADMIN;
+    }
+
+    @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return List.of(new SimpleGrantedAuthority(employee.getRole().name()));
+        return List.of(new SimpleGrantedAuthority(role.name()));
     }
 
     @Override
     public String getPassword() {
-        return employee.getPassword();
+        return password;
     }
 
     @Override
     public String getUsername() {
-        return employee.getUsername();
+        return username;
     }
 
     @Override
@@ -58,6 +87,6 @@ public class EmployeeUserDetails implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return employee.isEnabled();
+        return enabled;
     }
 }

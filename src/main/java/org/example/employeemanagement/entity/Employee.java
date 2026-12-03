@@ -45,7 +45,8 @@ public class Employee {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false, length = 20)
-    private Role role;
+    @Builder.Default
+    private Role role = Role.ROLE_EMPLOYEE;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "employment_type", nullable = false, length = 20)

@@ -2,10 +2,9 @@ package org.example.employeemanagement;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.example.employeemanagement.entity.Employee;
-import org.example.employeemanagement.entity.EmploymentStatus;
-import org.example.employeemanagement.entity.EmploymentType;
+import org.example.employeemanagement.entity.Admin;
 import org.example.employeemanagement.entity.Role;
+import org.example.employeemanagement.repository.AdminRepository;
 import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
@@ -24,7 +23,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.Map;
 import java.util.Objects;
 
@@ -49,6 +47,9 @@ class Phase1EmployeeDepartmentIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
+    private AdminRepository adminRepository;
+
+    @Autowired
     private EmployeeRepository employeeRepository;
 
     @Autowired
@@ -69,18 +70,14 @@ class Phase1EmployeeDepartmentIntegrationTest {
     void setUp() throws Exception {
         cleanAllData();
 
-        employeeRepository.save(Employee.builder()
-                .employeeCode("EMP-ADMIN")
+        adminRepository.save(Admin.builder()
                 .username("admin")
                 .name("Admin")
                 .email("admin@example.com")
                 .password(passwordEncoder.encode("adminpass123"))
                 .role(Role.ROLE_ADMIN)
-                .employmentType(EmploymentType.FULL_TIME)
-                .employmentStatus(EmploymentStatus.ACTIVE)
                 .enabled(true)
                 .createdAt(Instant.now())
-                .hireDate(LocalDate.of(2025, 1, 1))
                 .build());
 
         adminToken = login("admin", "adminpass123").get("accessToken").asText();
@@ -105,6 +102,7 @@ class Phase1EmployeeDepartmentIntegrationTest {
             employeeRepository.save(e);
         });
         employeeRepository.deleteAll();
+        adminRepository.deleteAll();
         departmentRepository.deleteAll();
     }
 

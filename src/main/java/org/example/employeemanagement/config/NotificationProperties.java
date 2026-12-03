@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
 @Setter
 public class NotificationProperties {
 
-    private boolean enabled = false;
+    private boolean enabled = true;
     private String from = "no-reply@employeemanagement.local";
+    private String logFile = "logs/email-notifications.log";
 }

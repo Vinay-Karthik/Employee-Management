@@ -4,6 +4,9 @@ spring:
   profiles:
     default: local
 
+  jackson:
+    default-property-inclusion: non_null
+
   flyway:
     enabled: true
     baseline-on-migrate: true
@@ -38,8 +41,9 @@ attendance:
 
 app:
   notifications:
-    enabled: ${NOTIFICATIONS_ENABLED:false}
+    enabled: ${NOTIFICATIONS_ENABLED:true}
     from: ${NOTIFICATIONS_FROM:no-reply@employeemanagement.local}
+    log-file: ${NOTIFICATIONS_LOG_FILE:logs/email-notifications.log}
 
 server:
   port: 8080

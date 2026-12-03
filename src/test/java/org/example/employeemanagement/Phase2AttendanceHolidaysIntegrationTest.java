@@ -45,6 +45,9 @@ class Phase2AttendanceHolidaysIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
+    private AdminRepository adminRepository;
+
+    @Autowired
     private EmployeeRepository employeeRepository;
 
     @Autowired
@@ -71,18 +74,14 @@ class Phase2AttendanceHolidaysIntegrationTest {
     void setUp() throws Exception {
         cleanAllData();
 
-        employeeRepository.save(Employee.builder()
-                .employeeCode("EMP-ADMIN")
+        adminRepository.save(Admin.builder()
                 .username("admin")
                 .name("Admin")
                 .email("admin@example.com")
                 .password(passwordEncoder.encode("adminpass123"))
                 .role(Role.ROLE_ADMIN)
-                .employmentType(EmploymentType.FULL_TIME)
-                .employmentStatus(EmploymentStatus.ACTIVE)
                 .enabled(true)
                 .createdAt(Instant.now())
-                .hireDate(LocalDate.of(2025, 1, 1))
                 .build());
 
         adminToken = login("admin", "adminpass123");
@@ -108,6 +107,7 @@ class Phase2AttendanceHolidaysIntegrationTest {
             employeeRepository.save(e);
         });
         employeeRepository.deleteAll();
+        adminRepository.deleteAll();
         departmentRepository.deleteAll();
     }
 
@@ -366,8 +366,8 @@ class Phase2AttendanceHolidaysIntegrationTest {
         // Absent marking on holiday (2026-11-26 Thursday) -> 0
         assertEquals(0, attendanceService.markAbsentForDate(LocalDate.of(2026, 11, 26)));
 
-        // Absent marking on 2026-11-05 (Thursday): marks admin + bob = 2 (skips newHire hired 2026-12-01)
-        assertEquals(2, attendanceService.markAbsentForDate(LocalDate.of(2026, 11, 5)));
+        // Absent marking on 2026-11-05 (Thursday): marks bob only = 1 (skips newHire hired 2026-12-01; admins are separate)
+        assertEquals(1, attendanceService.markAbsentForDate(LocalDate.of(2026, 11, 5)));
         // Idempotent re-run -> 0
         assertEquals(0, attendanceService.markAbsentForDate(LocalDate.of(2026, 11, 5)));
 

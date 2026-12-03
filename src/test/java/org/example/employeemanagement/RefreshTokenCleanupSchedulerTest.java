@@ -3,6 +3,7 @@ package org.example.employeemanagement;
 import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.entity.RefreshToken;
 import org.example.employeemanagement.entity.Role;
+import org.example.employeemanagement.repository.AdminRepository;
 import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
@@ -39,6 +40,9 @@ class RefreshTokenCleanupSchedulerTest {
     private RefreshTokenService refreshTokenService;
 
     @Autowired
+    private AdminRepository adminRepository;
+
+    @Autowired
     private EmployeeRepository employeeRepository;
 
     @Autowired
@@ -61,6 +65,7 @@ class RefreshTokenCleanupSchedulerTest {
         refreshTokenRepository.deleteAll();
         attendanceRepository.deleteAll();
         employeeRepository.deleteAll();
+        adminRepository.deleteAll();
         departmentRepository.deleteAll();
 
         employee = employeeRepository.save(Employee.builder()

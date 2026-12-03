@@ -30,6 +30,7 @@ public class LeaveRequestDto {
     private LeaveStatus status;
     private Long approverId;
     private String approverName;
+    private String approverRole;
     private String decisionNotes;
     private Instant decidedAt;
     private Instant createdAt;

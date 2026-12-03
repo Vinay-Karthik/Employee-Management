@@ -30,6 +30,7 @@ import java.util.Optional;
 public class EmployeeService {
 
     private final EmployeeRepository employeeRepository;
+    private final AdminRepository adminRepository;
     private final DepartmentRepository departmentRepository;
     private final AttendanceRepository attendanceRepository;
     private final LeaveRequestRepository leaveRequestRepository;
@@ -82,10 +83,10 @@ public class EmployeeService {
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
         String employeeCode = normalizeCode(request.getEmployeeCode());
 
-        if (employeeRepository.existsByUsername(username)) {
+        if (employeeRepository.existsByUsername(username) || adminRepository.existsByUsername(username)) {
             throw new DuplicateResourceException("Username is already taken");
         }
-        if (employeeRepository.existsByEmailIgnoreCase(email)) {
+        if (employeeRepository.existsByEmailIgnoreCase(email) || adminRepository.existsByEmailIgnoreCase(email)) {
             throw new DuplicateResourceException("Employee email already exists: " + email);
         }
         if (employeeCode != null && employeeRepository.existsByEmployeeCodeIgnoreCase(employeeCode)) {
@@ -162,7 +163,8 @@ public class EmployeeService {
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", id));
 
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
-        if (employeeRepository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
+        if (employeeRepository.existsByEmailIgnoreCaseAndIdNot(email, id)
+                || adminRepository.existsByEmailIgnoreCase(email)) {
             throw new DuplicateResourceException("Employee email already exists: " + email);
         }
 
@@ -234,11 +236,15 @@ public class EmployeeService {
     @CacheEvict(cacheNames = "users", key = "#result.username")
     @Transactional
     public EmployeeDto updateMyProfile(UpdateProfileRequest request, EmployeeUserDetails currentUser) {
+        if (currentUser.isAdmin()) {
+            throw new AccessDeniedException("Admins must manage their own profile via /admins/me");
+        }
         Employee e = employeeRepository.findByIdWithDetails(currentUser.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", currentUser.getId()));
 
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
-        if (employeeRepository.existsByEmailIgnoreCaseAndIdNot(email, e.getId())) {
+        if (employeeRepository.existsByEmailIgnoreCaseAndIdNot(email, e.getId())
+                || adminRepository.existsByEmailIgnoreCase(email)) {
             throw new DuplicateResourceException("Employee email already exists: " + email);
         }
 
@@ -251,6 +257,9 @@ public class EmployeeService {
     @CacheEvict(cacheNames = "users", key = "#currentUser.username")
     @Transactional
     public void changeMyPassword(ChangePasswordRequest request, EmployeeUserDetails currentUser) {
+        if (currentUser.isAdmin()) {
+            throw new AccessDeniedException("Admins should change their password via /auth/change-password");
+        }
         Employee e = employeeRepository.findByIdWithDetails(currentUser.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", currentUser.getId()));
 

@@ -43,6 +43,7 @@ public class EmployeeService {
     private final ApplicationEventPublisher eventPublisher;
     private final EmployeeMapper employeeMapper;
 
+    @Transactional(readOnly = true)
     public Page<EmployeeDto> getAll(Pageable pageable, EmployeeUserDetails currentUser) {
         if (currentUser.getRole() == Role.ROLE_ADMIN) {
             return employeeRepository.findAllWithDetails(pageable).map(employeeMapper::toDto);
@@ -50,6 +51,7 @@ public class EmployeeService {
         return employeeRepository.findByIdWithDetails(currentUser.getId(), pageable).map(employeeMapper::toDto);
     }
 
+    @Transactional(readOnly = true)
     public EmployeeDto getById(Long id, EmployeeUserDetails currentUser) {
         Employee employee = employeeRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", id));

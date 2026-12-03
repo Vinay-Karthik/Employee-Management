@@ -16,11 +16,13 @@ import java.util.Optional;
 public interface EmployeeRepository extends JpaRepository<Employee, Long> {
 
     @Query(
-            value = "SELECT e FROM Employee e LEFT JOIN FETCH e.department")
+            value = "SELECT e FROM Employee e LEFT JOIN FETCH e.department",
+            countQuery = "SELECT COUNT(e) FROM Employee e")
     Page<Employee> findAllWithDetails(Pageable pageable);
 
     @Query(
-            value = "SELECT e FROM Employee e LEFT JOIN FETCH e.department WHERE e.id = :id")
+            value = "SELECT e FROM Employee e LEFT JOIN FETCH e.department WHERE e.id = :id",
+            countQuery = "SELECT COUNT(e) FROM Employee e WHERE e.id = :id")
     Page<Employee> findByIdWithDetails(@Param("id") Long id, Pageable pageable);
 
     @Query("SELECT e FROM Employee e LEFT JOIN FETCH e.department WHERE e.id = :id")

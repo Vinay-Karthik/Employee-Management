@@ -1,5 +1,6 @@
 package org.example.employeemanagement.service;
 
+import com.google.common.hash.Hashing;
 import lombok.RequiredArgsConstructor;
 import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.entity.RefreshToken;
@@ -11,12 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.HexFormat;
 
 @Service
 @RequiredArgsConstructor
@@ -29,9 +27,6 @@ public class RefreshTokenService {
 
     @Value("${security.jwt.refresh-expiration-ms}")
     private long refreshExpirationMs;
-
-
-
 
     @Transactional
     public String createToken(Employee employee) {
@@ -88,19 +83,13 @@ public class RefreshTokenService {
     }
 
     @Transactional
-    public int purgeUnwantedTokens() {
+    public int deleteUnwantedTokens() {
         return refreshTokenRepository.deleteUnwantedTokens(Instant.now());
     }
 
     public String hashToken(String rawToken) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hashedBytes = digest.digest(rawToken.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hashedBytes);
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 algorithm not available", ex);
-        }
+        return Hashing.sha256()
+                .hashString(rawToken, StandardCharsets.UTF_8)
+                .toString();
     }
-
-
 }

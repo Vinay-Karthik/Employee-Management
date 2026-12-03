@@ -232,11 +232,13 @@ class AuthFlowIntegrationTest {
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.refreshToken").isNotEmpty());
 
-        // Wrong password is rejected.
+        // Wrong password is rejected with 401 Unauthorized JSON ErrorResponse.
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody("bob", "wrong-password")))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.message").value("Invalid username or password"));
 
         // Duplicate employee username is rejected.
         mockMvc.perform(post("/employees")
@@ -327,11 +329,12 @@ class AuthFlowIntegrationTest {
                 .andExpect(jsonPath("$.employee_Id").isNumber())
                 .andExpect(jsonPath("$.role").value("ROLE_ADMIN"));
 
-        // Once an admin exists, unauthenticated calls to /auth/register-admin are rejected (403).
+        // Once an admin exists, unauthenticated calls to /auth/register-admin are rejected (401).
         mockMvc.perform(post("/auth/register-admin")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerBody("rogue", "rogue@example.com", "password123")))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
 
         // Create a normal employee directly and get their token.
         mockMvc.perform(post("/employees")

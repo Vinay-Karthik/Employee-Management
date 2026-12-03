@@ -2,7 +2,6 @@ package org.example.employeemanagement;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.servlet.ServletException;
 import org.example.employeemanagement.entity.Employee;
 import org.example.employeemanagement.entity.Role;
 import org.example.employeemanagement.repository.AttendanceRepository;
@@ -27,8 +26,6 @@ import java.util.Map;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -136,7 +133,8 @@ class DomainLinkingIntegrationTest {
         mockMvc.perform(post("/employees")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Missing Fields\"}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
 
         // Duplicate email on POST /employees returns 409 Conflict.
         mockMvc.perform(post("/employees")
@@ -267,28 +265,28 @@ class DomainLinkingIntegrationTest {
                                 "checkIn", "09:20:00"))))
                 .andExpect(status().isConflict());
 
-        // Check-out before or equal to check-in triggers IllegalArgumentException.
-        ServletException checkOutBeforeEx = assertThrows(ServletException.class, () ->
-                mockMvc.perform(post("/attendance/check-out")
+        // Check-out before or equal to check-in returns 400 Bad Request JSON ErrorResponse.
+        mockMvc.perform(post("/attendance/check-out")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "employeeId", bobId,
                                 "date", "2026-11-30",
-                                "checkOut", "08:00:00")))));
-        assertInstanceOf(IllegalArgumentException.class, checkOutBeforeEx.getCause());
-        assertEquals("Check-out time must be after check-in time", checkOutBeforeEx.getCause().getMessage());
+                                "checkOut", "08:00:00"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("Check-out time must be after check-in time"));
 
-        ServletException checkOutEqualEx = assertThrows(ServletException.class, () ->
-                mockMvc.perform(post("/attendance/check-out")
+        mockMvc.perform(post("/attendance/check-out")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "employeeId", bobId,
                                 "date", "2026-11-30",
-                                "checkOut", "09:15:00")))));
-        assertInstanceOf(IllegalArgumentException.class, checkOutEqualEx.getCause());
-        assertEquals("Check-out time must be after check-in time", checkOutEqualEx.getCause().getMessage());
+                                "checkOut", "09:15:00"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("Check-out time must be after check-in time"));
 
         // Non-admin Carol cannot check out for Bob (403 Forbidden), but Admin can.
         mockMvc.perform(post("/attendance/check-out")
@@ -343,14 +341,43 @@ class DomainLinkingIntegrationTest {
                 .andExpect(jsonPath("$.error").value("Forbidden"))
                 .andExpect(jsonPath("$.message").value("Only admins are allowed to perform this action"));
 
-        // Cannot delete department with employees or employee with attendance.
-        ServletException deleteDeptEx = assertThrows(ServletException.class, () ->
-                mockMvc.perform(delete("/departments/" + deptId).header(AUTHORIZATION, "Bearer " + adminToken)));
-        assertInstanceOf(IllegalStateException.class, deleteDeptEx.getCause());
+        // Cannot delete department with employees or employee with attendance (409 Conflict).
+        mockMvc.perform(delete("/departments/" + deptId).header(AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value("Cannot delete department with assigned employees"));
 
-        ServletException deleteEmpEx = assertThrows(ServletException.class, () ->
-                mockMvc.perform(delete("/employees/" + bobId).header(AUTHORIZATION, "Bearer " + adminToken)));
-        assertInstanceOf(IllegalStateException.class, deleteEmpEx.getCause());
+        mockMvc.perform(delete("/employees/" + bobId).header(AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value("Cannot delete employee with attendance records"));
+    }
+
+    @Test
+    void attendanceWorksForEmployeeWithoutDepartment() throws Exception {
+        long noDeptEmpId = createEmployee("nodept", "No Dept", "nodept@example.com", "password123", "2025-02-01");
+        String noDeptToken = loginAndGetToken("nodept", "password123");
+
+        mockMvc.perform(post("/attendance/check-in")
+                        .header(AUTHORIZATION, "Bearer " + noDeptToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "employeeId", noDeptEmpId,
+                                "date", "2026-12-01",
+                                "checkIn", "08:50:00"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.employeeId").value(noDeptEmpId))
+                .andExpect(jsonPath("$.departmentId").doesNotExist());
+
+        mockMvc.perform(get("/attendance").header(AUTHORIZATION, "Bearer " + noDeptToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].employeeId").value(noDeptEmpId));
+
+        mockMvc.perform(get("/attendance/employee/" + noDeptEmpId).header(AUTHORIZATION, "Bearer " + noDeptToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].employeeId").value(noDeptEmpId));
     }
 
     @Test
@@ -359,16 +386,19 @@ class DomainLinkingIntegrationTest {
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"\",\"code\":\"\"}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
 
         mockMvc.perform(put("/employees/1")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"departmentId\":1}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
 
         mockMvc.perform(get("/employees/0").header(AUTHORIZATION, "Bearer " + adminToken))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
 
         mockMvc.perform(delete("/employees/99999").header(AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isNotFound())

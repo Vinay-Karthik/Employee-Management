@@ -20,15 +20,15 @@ public class LoggingAspect {
 
    @Around("controllerOrServiceLayer()")
    public Object logExecution(ProceedingJoinPoint joinPoint) throws Throwable {
-      String method = joinPoint.getSignature().getName();
+      String method = joinPoint.getSignature().toShortString();
+      log.info("Entering {}", method);
 
-      long startNs = System.currentTimeMillis();
+      long startMs = System.currentTimeMillis();
       Object result = joinPoint.proceed();
-      long elapsedMs = (System.currentTimeMillis() - startNs);
+      long elapsedMs = System.currentTimeMillis() - startMs;
 
       log.info("Completed {} in {} ms", method, elapsedMs);
       return result;
-
    }
 
    @AfterThrowing(pointcut = "controllerOrServiceLayer()", throwing = "ex")

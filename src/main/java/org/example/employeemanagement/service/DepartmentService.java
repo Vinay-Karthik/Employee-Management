@@ -26,10 +26,12 @@ public class DepartmentService {
     private final EmployeeRepository employeeRepository;
     private final DepartmentMapper departmentMapper;
 
+    @Transactional(readOnly = true)
     public Page<DepartmentDto> getAll(Pageable pageable) {
         return departmentRepository.findAll(pageable).map(departmentMapper::toDto);
     }
 
+    @Transactional(readOnly = true)
     @Cacheable(cacheNames = "departments", key = "#id")
     public DepartmentDto getById(Long id) {
         return departmentRepository.findById(id)

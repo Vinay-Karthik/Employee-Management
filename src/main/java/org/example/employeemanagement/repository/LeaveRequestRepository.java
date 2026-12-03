@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -39,6 +40,12 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
             value = "SELECT r FROM LeaveRequest r LEFT JOIN FETCH r.employee e LEFT JOIN FETCH e.department LEFT JOIN FETCH r.approver WHERE e.id = :employeeId",
             countQuery = "SELECT COUNT(r) FROM LeaveRequest r WHERE r.employee.id = :employeeId")
     Page<LeaveRequest> findByEmployeeIdWithDetails(@Param("employeeId") Long employeeId, Pageable pageable);
+
+    @Query("SELECT r FROM LeaveRequest r JOIN FETCH r.employee WHERE r.status = :status AND r.startDate <= :endDate AND r.endDate >= :startDate")
+    List<LeaveRequest> findByStatusOverlappingRange(
+            @Param("status") LeaveStatus status,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate);
 
     @Query("SELECT DISTINCT r.employee.id FROM LeaveRequest r WHERE r.status = :status AND r.startDate <= :date AND r.endDate >= :date")
     Set<Long> findEmployeeIdsWithStatusOnDate(@Param("status") LeaveStatus status, @Param("date") LocalDate date);

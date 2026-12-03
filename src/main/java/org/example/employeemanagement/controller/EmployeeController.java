@@ -7,6 +7,7 @@ import org.example.employeemanagement.dto.*;
 import org.example.employeemanagement.entity.EmploymentStatus;
 import org.example.employeemanagement.security.EmployeeUserDetails;
 import org.example.employeemanagement.service.EmployeeService;
+import org.example.employeemanagement.service.PayrollService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -24,6 +25,7 @@ import java.util.Map;
 public class EmployeeController {
 
    private final EmployeeService employeeService;
+   private final PayrollService payrollService;
 
    @PostMapping
    public ResponseEntity<EmployeeDto> create(@Valid @RequestBody CreateEmployeeRequest request) {
@@ -45,6 +47,21 @@ public class EmployeeController {
            @PathVariable @Positive Long id,
            @AuthenticationPrincipal EmployeeUserDetails currentUser) {
       return ResponseEntity.ok(employeeService.getById(id, currentUser));
+   }
+
+   @PutMapping("/{id}/salary-structure")
+   @PreAuthorize("hasRole('ADMIN')")
+   public ResponseEntity<SalaryStructureDto> upsertSalaryStructure(
+           @PathVariable @Positive Long id,
+           @Valid @RequestBody UpsertSalaryStructureRequest request) {
+      return ResponseEntity.ok(payrollService.upsertSalaryStructure(id, request));
+   }
+
+   @GetMapping("/{id}/salary-structure")
+   public ResponseEntity<SalaryStructureDto> getSalaryStructure(
+           @PathVariable @Positive Long id,
+           @AuthenticationPrincipal EmployeeUserDetails currentUser) {
+      return ResponseEntity.ok(payrollService.getSalaryStructure(id, currentUser));
    }
 
    @PutMapping("/assign-department")

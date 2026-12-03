@@ -36,6 +36,8 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long>, J
    @Query("SELECT a FROM Attendance a LEFT JOIN FETCH a.employee e LEFT JOIN FETCH e.department WHERE a.id = :id")
    Optional<Attendance> findByIdWithDetails(@Param("id") Long id);
 
+   List<Attendance> findByDateBetween(LocalDate from, LocalDate to);
+
    List<Attendance> findByEmployeeIdAndDateBetween(Long employeeId, LocalDate from, LocalDate to);
 
    List<Attendance> findByEmployeeIdAndDateBetweenAndStatus(Long employeeId, LocalDate from, LocalDate to, AttendanceStatus status);

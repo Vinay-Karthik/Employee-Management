@@ -29,9 +29,5 @@ public class DepartmentDto {
 
    private Boolean active;
 
-   private Long managerId;
-
-   private String managerName;
-
    private Long employeeCount;
 }

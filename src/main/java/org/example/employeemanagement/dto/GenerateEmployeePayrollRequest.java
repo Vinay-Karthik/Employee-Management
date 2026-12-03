@@ -10,7 +10,7 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class GeneratePayrollRunRequest {
+public class GenerateEmployeePayrollRequest {
 
     @NotNull(message = "Year is required")
     @Min(value = 2000, message = "Year must be >= 2000")

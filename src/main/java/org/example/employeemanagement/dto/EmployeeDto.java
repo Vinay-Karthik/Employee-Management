@@ -29,6 +29,4 @@ public class EmployeeDto {
    private Long departmentId;
    private String departmentName;
    private String departmentCode;
-   private Long managerId;
-   private String managerName;
 }

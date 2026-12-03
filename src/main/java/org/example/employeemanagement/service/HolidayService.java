@@ -29,9 +29,11 @@ public class HolidayService {
         if (year != null) {
             LocalDate start = LocalDate.of(year, 1, 1);
             LocalDate end = LocalDate.of(year, 12, 31);
-            return holidayRepository.findByHolidayDateBetween(start, end, pageable).map(holidayMapper::toDto);
+            return holidayRepository.findByHolidayDateBetween(start, end, pageable)
+                    .map(holidayMapper::toDto);
         }
-        return holidayRepository.findAll(pageable).map(holidayMapper::toDto);
+        return holidayRepository.findAll(pageable)
+                .map(holidayMapper::toDto);
     }
 
     public HolidayDto create(HolidayDto dto) {

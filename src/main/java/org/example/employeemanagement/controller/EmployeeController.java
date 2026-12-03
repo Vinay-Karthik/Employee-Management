@@ -4,7 +4,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
 import org.example.employeemanagement.dto.*;
-import org.example.employeemanagement.entity.EmploymentStatus;
 import org.example.employeemanagement.security.EmployeeUserDetails;
 import org.example.employeemanagement.service.EmployeeService;
 import org.example.employeemanagement.service.PayrollService;
@@ -29,17 +28,15 @@ public class EmployeeController {
 
    @PostMapping
    public ResponseEntity<EmployeeDto> create(@Valid @RequestBody CreateEmployeeRequest request) {
-      return ResponseEntity.status(HttpStatus.CREATED).body(employeeService.create(request));
+      return ResponseEntity.status(HttpStatus.CREATED)
+              .body(employeeService.create(request));
    }
 
    @GetMapping
    public ResponseEntity<Page<EmployeeDto>> getAll(
-           @RequestParam(required = false) Long departmentId,
-           @RequestParam(required = false) EmploymentStatus status,
-           @RequestParam(required = false) String keyword,
-           @PageableDefault(page = 0, size = 10, sort = "name") Pageable pageable,
+           @PageableDefault(page = 0, size = 20, sort = "name") Pageable pageable,
            @AuthenticationPrincipal EmployeeUserDetails currentUser) {
-      return ResponseEntity.ok(employeeService.getAll(departmentId, status, keyword, pageable, currentUser));
+      return ResponseEntity.ok(employeeService.getAll(pageable, currentUser));
    }
 
    @GetMapping("/{id}")

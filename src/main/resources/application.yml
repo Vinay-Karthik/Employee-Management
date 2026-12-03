@@ -33,18 +33,6 @@ security:
     refresh-cleanup-cron: ${JWT_REFRESH_CLEANUP_CRON:0 0 * * * *}
     issuer: ${JWT_ISSUER:employee-management}
 
-attendance:
-  late-threshold: ${ATTENDANCE_LATE_THRESHOLD:09:00:00}
-  standard-work-minutes: ${ATTENDANCE_STANDARD_WORK_MINUTES:480}
-  half-day-threshold-minutes: ${ATTENDANCE_HALF_DAY_THRESHOLD_MINUTES:240}
-  absent-mark-cron: ${ATTENDANCE_ABSENT_MARK_CRON:0 5 23 * * MON-FRI}
-
-app:
-  notifications:
-    enabled: ${NOTIFICATIONS_ENABLED:true}
-    from: ${NOTIFICATIONS_FROM:no-reply@employeemanagement.local}
-    log-file: ${NOTIFICATIONS_LOG_FILE:logs/email-notifications.log}
-
 server:
   port: 8080
   servlet:

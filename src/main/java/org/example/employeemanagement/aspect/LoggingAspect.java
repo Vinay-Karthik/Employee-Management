@@ -14,11 +14,12 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class LoggingAspect {
 
+   // any return type , classpath, any subpackage, any method name, any arguments
    @Pointcut("execution(* org.example.employeemanagement.service..*(..))")
-   public void controllerOrServiceLayer() {
+   public void serviceLayer() {
    }
 
-   @Around("controllerOrServiceLayer()")
+   @Around("serviceLayer()")
    public Object logExecution(ProceedingJoinPoint joinPoint) throws Throwable {
       String method = joinPoint.getSignature().toShortString();
       log.info("Entering {}", method);
@@ -31,7 +32,7 @@ public class LoggingAspect {
       return result;
    }
 
-   @AfterThrowing(pointcut = "controllerOrServiceLayer()", throwing = "ex")
+   @AfterThrowing(pointcut = "serviceLayer()", throwing = "ex")
    public void logException(JoinPoint joinPoint, Throwable ex) {
       log.error("Exception in {}: {}",
               joinPoint.getSignature().toShortString(),

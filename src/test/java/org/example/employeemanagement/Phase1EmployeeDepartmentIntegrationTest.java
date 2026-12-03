@@ -4,11 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.example.employeemanagement.entity.Admin;
 import org.example.employeemanagement.entity.Role;
-import org.example.employeemanagement.repository.AdminRepository;
-import org.example.employeemanagement.repository.AttendanceRepository;
-import org.example.employeemanagement.repository.DepartmentRepository;
-import org.example.employeemanagement.repository.EmployeeRepository;
-import org.example.employeemanagement.repository.RefreshTokenRepository;
+import org.example.employeemanagement.repository.*;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -92,12 +88,7 @@ class Phase1EmployeeDepartmentIntegrationTest {
         cacheManager.getCacheNames().forEach(name -> Objects.requireNonNull(cacheManager.getCache(name)).clear());
         refreshTokenRepository.deleteAll();
         attendanceRepository.deleteAll();
-        departmentRepository.findAll().forEach(d -> {
-            d.setManager(null);
-            departmentRepository.save(d);
-        });
         employeeRepository.findAll().forEach(e -> {
-            e.setManager(null);
             e.setDepartment(null);
             employeeRepository.save(e);
         });
@@ -107,12 +98,12 @@ class Phase1EmployeeDepartmentIntegrationTest {
     }
 
     @Test
-    void employeeSearchFilteringCodeGenerationAndManagerAssignmentWork() throws Exception {
+    void employeeCodeGenerationListAndUpdateWork() throws Exception {
         long engId = createDepartment("Engineering", "ENG", "Core product engineering", "CC-100");
         long hrId = createDepartment("Human Resources", "HR", "People operations", "CC-200");
 
         // Create lead with auto-generated employeeCode and custom jobTitle.
-        MvcResult leadRes = mockMvc.perform(post("/employees")
+        mockMvc.perform(post("/employees")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "username", "lead1",
@@ -128,11 +119,9 @@ class Phase1EmployeeDepartmentIntegrationTest {
                 .andExpect(jsonPath("$.employeeCode").value(org.hamcrest.Matchers.startsWith("EMP-")))
                 .andExpect(jsonPath("$.jobTitle").value("Engineering Lead"))
                 .andExpect(jsonPath("$.employmentType").value("FULL_TIME"))
-                .andExpect(jsonPath("$.employmentStatus").value("ACTIVE"))
-                .andReturn();
-        long leadId = body(leadRes).get("employee_Id").asLong();
+                .andExpect(jsonPath("$.employmentStatus").value("ACTIVE"));
 
-        // Create junior reporting to Sarah with explicit employeeCode.
+        // Create developer with explicit employeeCode.
         MvcResult devRes = mockMvc.perform(post("/employees")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -144,12 +133,9 @@ class Phase1EmployeeDepartmentIntegrationTest {
                                 "hireDate", "2025-02-01",
                                 "jobTitle", "Backend Engineer",
                                 "employmentType", "CONTRACT",
-                                "departmentId", engId,
-                                "managerId", leadId))))
+                                "departmentId", engId))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.employeeCode").value("DEV-007"))
-                .andExpect(jsonPath("$.managerId").value(leadId))
-                .andExpect(jsonPath("$.managerName").value("Sarah Connor"))
                 .andReturn();
         long devId = body(devRes).get("employee_Id").asLong();
 
@@ -166,37 +152,13 @@ class Phase1EmployeeDepartmentIntegrationTest {
                                 "departmentId", hrId))))
                 .andExpect(status().isConflict());
 
-        // Filter by departmentId.
-        mockMvc.perform(get("/employees").param("departmentId", String.valueOf(engId))
+        // List all employees as admin.
+        mockMvc.perform(get("/employees")
                         .header(AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(2));
 
-        // Filter by keyword matching jobTitle or employeeCode.
-        mockMvc.perform(get("/employees").param("keyword", "backend")
-                        .header(AUTHORIZATION, "Bearer " + adminToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(1))
-                .andExpect(jsonPath("$.content[0].username").value("dev1"));
-
-        mockMvc.perform(get("/employees").param("keyword", "dev-007")
-                        .header(AUTHORIZATION, "Bearer " + adminToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(1))
-                .andExpect(jsonPath("$.content[0].employee_Id").value(devId));
-
-        // Update employee without departmentId (nullable) and verify self-manager is rejected.
-        mockMvc.perform(put("/employees/" + devId)
-                        .header(AUTHORIZATION, "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "name", "John Matrix",
-                                "email", "john@example.com",
-                                "hireDate", "2025-02-01",
-                                "managerId", devId))))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Employee cannot be their own manager"));
-
+        // Update employee without departmentId (nullable).
         mockMvc.perform(put("/employees/" + devId)
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -269,7 +231,7 @@ class Phase1EmployeeDepartmentIntegrationTest {
         JsonNode newAuth = login("alice", "newpassword123");
         String newRefresh = newAuth.get("refreshToken").asText();
 
-        // Terminate Alice -> disables account, sets terminationDate, revokes refresh tokens, filters by status.
+        // Terminate Alice -> disables account, sets terminationDate, and revokes refresh tokens.
         mockMvc.perform(patch("/employees/" + aliceId + "/status")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -285,67 +247,42 @@ class Phase1EmployeeDepartmentIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("refreshToken", newRefresh))))
                 .andExpect(status().isUnauthorized());
-
-        mockMvc.perform(get("/employees").param("status", "TERMINATED")
-                        .header(AUTHORIZATION, "Bearer " + adminToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(1))
-                .andExpect(jsonPath("$.content[0].username").value("alice"));
     }
 
     @Test
-    void departmentManagerAssignmentEmployeeListAndCountsWork() throws Exception {
+    void departmentEmployeeListAndCountsWork() throws Exception {
         long deptId = createDepartment("Finance", "FIN", "Corporate finance", "CC-300");
 
-        MvcResult empRes = mockMvc.perform(post("/employees")
+        mockMvc.perform(post("/employees")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "username", "mgr1",
+                                "username", "fin1",
                                 "name", "Jane CFO",
                                 "email", "jane@example.com",
                                 "password", "password123",
                                 "hireDate", "2025-01-05",
                                 "departmentId", deptId))))
-                .andExpect(status().isCreated())
-                .andReturn();
-        long mgrId = body(empRes).get("employee_Id").asLong();
+                .andExpect(status().isCreated());
 
-        // Assign department manager.
-        mockMvc.perform(put("/departments/" + deptId + "/manager")
-                        .header(AUTHORIZATION, "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("managerId", mgrId))))
+        // GET /departments/{id} reflects employeeCount, description, costCenter, and active.
+        mockMvc.perform(get("/departments/" + deptId).header(AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.managerId").value(mgrId))
-                .andExpect(jsonPath("$.managerName").value("Jane CFO"))
                 .andExpect(jsonPath("$.employeeCount").value(1))
                 .andExpect(jsonPath("$.description").value("Corporate finance"))
                 .andExpect(jsonPath("$.costCenter").value("CC-300"))
                 .andExpect(jsonPath("$.active").value(true));
-
-        // GET /departments/{id} reflects updated manager and count.
-        mockMvc.perform(get("/departments/" + deptId).header(AUTHORIZATION, "Bearer " + adminToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.managerName").value("Jane CFO"))
-                .andExpect(jsonPath("$.employeeCount").value(1));
 
         // GET /departments/{id}/employees returns department employees for admin, 403 for employee.
         mockMvc.perform(get("/departments/" + deptId + "/employees")
                         .header(AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
-                .andExpect(jsonPath("$.content[0].username").value("mgr1"));
+                .andExpect(jsonPath("$.content[0].username").value("fin1"));
 
-        String mgrToken = login("mgr1", "password123").get("accessToken").asText();
+        String empToken = login("fin1", "password123").get("accessToken").asText();
         mockMvc.perform(get("/departments/" + deptId + "/employees")
-                        .header(AUTHORIZATION, "Bearer " + mgrToken))
+                        .header(AUTHORIZATION, "Bearer " + empToken))
                 .andExpect(status().isForbidden());
-
-        // Cannot delete an employee who is a department manager.
-        mockMvc.perform(delete("/employees/" + mgrId)
-                        .header(AUTHORIZATION, "Bearer " + adminToken))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Cannot delete employee assigned as department manager"));
     }
 
     private long createDepartment(String name, String code, String description, String costCenter) throws Exception {

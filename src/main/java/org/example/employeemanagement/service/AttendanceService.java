@@ -1,7 +1,6 @@
 package org.example.employeemanagement.service;
 
 import lombok.RequiredArgsConstructor;
-import org.example.employeemanagement.config.AttendanceProperties;
 import org.example.employeemanagement.dto.AttendanceDto;
 import org.example.employeemanagement.dto.AttendanceSummaryDto;
 import org.example.employeemanagement.dto.CheckInRequest;
@@ -13,11 +12,11 @@ import org.example.employeemanagement.exception.DuplicateResourceException;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.mapper.AttendanceMapper;
 import org.example.employeemanagement.repository.AttendanceRepository;
-import org.example.employeemanagement.repository.AttendanceSpecifications;
 import org.example.employeemanagement.repository.EmployeeRepository;
 import org.example.employeemanagement.repository.HolidayRepository;
 import org.example.employeemanagement.repository.LeaveRequestRepository;
 import org.example.employeemanagement.security.EmployeeUserDetails;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -44,32 +43,22 @@ public class AttendanceService {
    private final HolidayRepository holidayRepository;
    private final LeaveRequestRepository leaveRequestRepository;
    private final AttendanceMapper attendanceMapper;
-   private final AttendanceProperties attendanceProperties;
+
+   @Value("${attendance.late-threshold:09:00:00}")
+   private LocalTime lateThreshold;
+
+   @Value("${attendance.standard-work-minutes:480}")
+   private int standardWorkMinutes;
+
+   @Value("${attendance.half-day-threshold-minutes:240}")
+   private int halfDayThresholdMinutes;
 
    @Transactional(readOnly = true)
-   public Page<AttendanceDto> getAll(
-           Long employeeId,
-           Long departmentId,
-           LocalDate from,
-           LocalDate to,
-           AttendanceStatus status,
-           Pageable pageable,
-           EmployeeUserDetails currentUser) {
-      if (from != null && to != null && from.isAfter(to)) {
-         throw new IllegalArgumentException("'from' date must not be after 'to' date");
+   public Page<AttendanceDto> getAll(Pageable pageable, EmployeeUserDetails currentUser) {
+      if (currentUser.getRole() == Role.ROLE_ADMIN) {
+         return attendanceRepository.findAllWithDetails(pageable).map(attendanceMapper::toDto);
       }
-
-      Long effectiveEmployeeId = employeeId;
-      if (currentUser.getRole() != Role.ROLE_ADMIN) {
-         if (employeeId != null && !employeeId.equals(currentUser.getId())) {
-            throw new AccessDeniedException("You do not have permission to access another user's attendance");
-         }
-         effectiveEmployeeId = currentUser.getId();
-      }
-
-      return attendanceRepository
-              .findAll(AttendanceSpecifications.withFilters(effectiveEmployeeId, departmentId, from, to, status), pageable)
-              .map(attendanceMapper::toDto);
+      return attendanceRepository.findByEmployeeIdWithDetails(currentUser.getId(), pageable).map(attendanceMapper::toDto);
    }
 
    @Transactional(readOnly = true)
@@ -99,8 +88,14 @@ public class AttendanceService {
       checkEmployeeAccess(emp, currentUser);
 
       LocalDate now = LocalDate.now();
-      int targetYear = year != null ? year : now.getYear();
-      int targetMonth = month != null ? month : now.getMonthValue();
+      int targetYear = now.getYear();
+      if (year != null) {
+         targetYear = year;
+      }
+      int targetMonth = now.getMonthValue();
+      if (month != null) {
+         targetMonth = month;
+      }
 
       YearMonth ym = YearMonth.of(targetYear, targetMonth);
       LocalDate start = ym.atDay(1);
@@ -179,9 +174,10 @@ public class AttendanceService {
          throw new DuplicateResourceException("Attendance already recorded for employee on " + req.getDate());
       }
 
-      AttendanceStatus status = req.getCheckIn().isAfter(attendanceProperties.getLateThreshold())
-              ? AttendanceStatus.LATE
-              : AttendanceStatus.PRESENT;
+      AttendanceStatus status = AttendanceStatus.PRESENT;
+      if (req.getCheckIn().isAfter(lateThreshold)) {
+         status = AttendanceStatus.LATE;
+      }
 
       Attendance a = Attendance.builder()
               .employee(emp)
@@ -213,10 +209,10 @@ public class AttendanceService {
       a.setCheckOut(req.getCheckOut());
       if (a.getCheckIn() != null) {
          int workMinutes = (int) Duration.between(a.getCheckIn(), req.getCheckOut()).toMinutes();
-         int overtimeMinutes = Math.max(0, workMinutes - attendanceProperties.getStandardWorkMinutes());
+         int overtimeMinutes = Math.max(0, workMinutes - standardWorkMinutes);
          a.setWorkMinutes(workMinutes);
          a.setOvertimeMinutes(overtimeMinutes);
-         if (workMinutes < attendanceProperties.getHalfDayThresholdMinutes()) {
+         if (workMinutes < halfDayThresholdMinutes) {
             a.setStatus(AttendanceStatus.HALF_DAY);
          }
       }
@@ -237,7 +233,7 @@ public class AttendanceService {
       Integer overtimeMinutes = null;
       if (req.getCheckIn() != null && req.getCheckOut() != null) {
          workMinutes = (int) Duration.between(req.getCheckIn(), req.getCheckOut()).toMinutes();
-         overtimeMinutes = Math.max(0, workMinutes - attendanceProperties.getStandardWorkMinutes());
+         overtimeMinutes = Math.max(0, workMinutes - standardWorkMinutes);
       }
 
       Attendance a = Attendance.builder()
@@ -270,7 +266,7 @@ public class AttendanceService {
       if (req.getCheckIn() != null && req.getCheckOut() != null) {
          int workMinutes = (int) Duration.between(req.getCheckIn(), req.getCheckOut()).toMinutes();
          a.setWorkMinutes(workMinutes);
-         a.setOvertimeMinutes(Math.max(0, workMinutes - attendanceProperties.getStandardWorkMinutes()));
+         a.setOvertimeMinutes(Math.max(0, workMinutes - standardWorkMinutes));
       } else {
          a.setWorkMinutes(null);
          a.setOvertimeMinutes(null);
@@ -342,6 +338,9 @@ public class AttendanceService {
          return null;
       }
       String trimmed = value.trim();
-      return trimmed.isEmpty() ? null : trimmed;
+      if (trimmed.isEmpty()) {
+         return null;
+      }
+      return trimmed;
    }
 }

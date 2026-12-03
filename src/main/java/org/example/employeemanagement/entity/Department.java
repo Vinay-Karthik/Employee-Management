@@ -13,7 +13,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@ToString(exclude = {"employees", "manager"})
+@ToString(exclude = {"employees"})
 public class Department {
 
    @Id
@@ -35,10 +35,6 @@ public class Department {
    @Column(name = "active", nullable = false)
    @Builder.Default
    private boolean active = true;
-
-   @ManyToOne(fetch = FetchType.LAZY)
-   @JoinColumn(name = "manager_id")
-   private Employee manager;
 
    @OneToMany(mappedBy = "department", fetch = FetchType.LAZY)
    @Builder.Default

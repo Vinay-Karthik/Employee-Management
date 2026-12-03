@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,15 +31,48 @@ public class PayrollCalculator {
     }
 
     public Payslip calculatePayslip(
-            PayrollRun run,
             Employee employee,
+            SalaryStructure salary,
+            int year,
+            int month,
+            int workingDaysInMonth,
+            int activeWorkingDays,
+            BigDecimal presentDays,
+            BigDecimal absentDays,
+            BigDecimal unpaidLeaveDays,
+            long overtimeMinutes,
+            String generatedBy) {
+
+        Payslip payslip = Payslip.builder()
+                .employee(employee)
+                .payYear(year)
+                .payMonth(month)
+                .build();
+
+        populatePayslip(
+                payslip,
+                salary,
+                workingDaysInMonth,
+                activeWorkingDays,
+                presentDays,
+                absentDays,
+                unpaidLeaveDays,
+                overtimeMinutes,
+                generatedBy);
+
+        return payslip;
+    }
+
+    public void populatePayslip(
+            Payslip payslip,
             SalaryStructure salary,
             int workingDaysInMonth,
             int activeWorkingDays,
             BigDecimal presentDays,
             BigDecimal absentDays,
             BigDecimal unpaidLeaveDays,
-            long overtimeMinutes) {
+            long overtimeMinutes,
+            String generatedBy) {
 
         BigDecimal ratio = BigDecimal.valueOf(activeWorkingDays)
                 .divide(BigDecimal.valueOf(workingDaysInMonth), 6, RoundingMode.HALF_UP);
@@ -61,70 +95,44 @@ public class PayrollCalculator {
                 .setScale(2, RoundingMode.HALF_UP)
                 .min(proratedFixedComp);
 
-        Payslip payslip = Payslip.builder()
-                .payrollRun(run)
-                .employee(employee)
-                .workingDaysInMonth(workingDaysInMonth)
-                .activeWorkingDays(activeWorkingDays)
-                .presentDays(presentDays.setScale(2, RoundingMode.HALF_UP))
-                .absentDays(absentDays.setScale(2, RoundingMode.HALF_UP))
-                .unpaidLeaveDays(unpaidLeaveDays.setScale(2, RoundingMode.HALF_UP))
-                .overtimeHours(overtimeHours)
-                .baseSalary(salary.getBaseSalary().setScale(2, RoundingMode.HALF_UP))
-                .proratedBaseSalary(proratedBase)
-                .hra(proratedHra)
-                .allowances(proratedAllowances)
-                .overtimePay(overtimePay)
-                .bonusTotal(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
-                .unpaidDeduction(unpaidDeduction)
-                .standardDeductions(proratedStdDeductions)
-                .otherDeductions(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
-                .build();
-
-        recomputeTotals(payslip, salary.getTaxRatePercent());
-        return payslip;
-    }
-
-    public void recomputeTotals(Payslip payslip, BigDecimal taxRatePercent) {
-        BigDecimal bonusTotal = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal otherDeductions = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-
-        for (PayrollAdjustment adjustment : payslip.getAdjustments()) {
-            if (adjustment.getType() == AdjustmentType.BONUS) {
-                bonusTotal = bonusTotal.add(adjustment.getAmount());
-            } else {
-                otherDeductions = otherDeductions.add(adjustment.getAmount());
-            }
-        }
-
-        payslip.setBonusTotal(bonusTotal.setScale(2, RoundingMode.HALF_UP));
-        payslip.setOtherDeductions(otherDeductions.setScale(2, RoundingMode.HALF_UP));
-
-        BigDecimal grossPay = payslip.getProratedBaseSalary()
-                .add(payslip.getHra())
-                .add(payslip.getAllowances())
-                .add(payslip.getOvertimePay())
-                .add(payslip.getBonusTotal())
+        BigDecimal grossPay = proratedBase
+                .add(proratedHra)
+                .add(proratedAllowances)
+                .add(overtimePay)
                 .setScale(2, RoundingMode.HALF_UP);
 
-        BigDecimal taxablePay = grossPay.subtract(payslip.getUnpaidDeduction()).max(BigDecimal.ZERO);
-        BigDecimal taxAmount = taxablePay.multiply(taxRatePercent)
+        BigDecimal taxablePay = grossPay.subtract(unpaidDeduction).max(BigDecimal.ZERO);
+        BigDecimal taxAmount = taxablePay.multiply(salary.getTaxRatePercent())
                 .divide(HUNDRED, 2, RoundingMode.HALF_UP);
 
-        BigDecimal totalDeductions = payslip.getUnpaidDeduction()
-                .add(payslip.getStandardDeductions())
+        BigDecimal totalDeductions = unpaidDeduction
+                .add(proratedStdDeductions)
                 .add(taxAmount)
-                .add(payslip.getOtherDeductions())
                 .setScale(2, RoundingMode.HALF_UP);
 
         BigDecimal netPay = grossPay.subtract(totalDeductions)
                 .max(BigDecimal.ZERO)
                 .setScale(2, RoundingMode.HALF_UP);
 
+        payslip.setWorkingDaysInMonth(workingDaysInMonth);
+        payslip.setActiveWorkingDays(activeWorkingDays);
+        payslip.setPresentDays(presentDays.setScale(2, RoundingMode.HALF_UP));
+        payslip.setAbsentDays(absentDays.setScale(2, RoundingMode.HALF_UP));
+        payslip.setUnpaidLeaveDays(unpaidLeaveDays.setScale(2, RoundingMode.HALF_UP));
+        payslip.setOvertimeHours(overtimeHours);
+        payslip.setBaseSalary(salary.getBaseSalary().setScale(2, RoundingMode.HALF_UP));
+        payslip.setProratedBaseSalary(proratedBase);
+        payslip.setHra(proratedHra);
+        payslip.setAllowances(proratedAllowances);
+        payslip.setOvertimePay(overtimePay);
         payslip.setGrossPay(grossPay);
+        payslip.setUnpaidDeduction(unpaidDeduction);
+        payslip.setStandardDeductions(proratedStdDeductions);
         payslip.setTaxAmount(taxAmount);
         payslip.setTotalDeductions(totalDeductions);
         payslip.setNetPay(netPay);
+        payslip.setGeneratedBy(generatedBy);
+        payslip.setGeneratedAt(Instant.now());
     }
 
     public static BigDecimal halfDayValue() {

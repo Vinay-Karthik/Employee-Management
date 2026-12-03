@@ -2,7 +2,8 @@ package org.example.employeemanagement;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.example.employeemanagement.entity.*;
+import org.example.employeemanagement.entity.Admin;
+import org.example.employeemanagement.entity.Role;
 import org.example.employeemanagement.repository.*;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,9 +70,6 @@ class Phase4PayrollIntegrationTest {
     private PayslipRepository payslipRepository;
 
     @Autowired
-    private PayrollRunRepository payrollRunRepository;
-
-    @Autowired
     private RefreshTokenRepository refreshTokenRepository;
 
     @Autowired
@@ -104,19 +102,13 @@ class Phase4PayrollIntegrationTest {
     private void cleanAllData() {
         cacheManager.getCacheNames().forEach(name -> Objects.requireNonNull(cacheManager.getCache(name)).clear());
         payslipRepository.deleteAll();
-        payrollRunRepository.deleteAll();
         salaryStructureRepository.deleteAll();
         refreshTokenRepository.deleteAll();
         leaveRequestRepository.deleteAll();
         leaveBalanceRepository.deleteAll();
         attendanceRepository.deleteAll();
         holidayRepository.deleteAll();
-        departmentRepository.findAll().forEach(d -> {
-            d.setManager(null);
-            departmentRepository.save(d);
-        });
         employeeRepository.findAll().forEach(e -> {
-            e.setManager(null);
             e.setDepartment(null);
             employeeRepository.save(e);
         });
@@ -126,7 +118,7 @@ class Phase4PayrollIntegrationTest {
     }
 
     @Test
-    void endToEndPayrollGenerationProrationAdjustmentsLifecycleAndAccessControl() throws Exception {
+    void endToEndEmployeePayrollGenerationRetrievalAndAccessControl() throws Exception {
         long deptId = createDepartment("Engineering", "ENG");
         long fullEmpId = createEmployee("alice", "Alice Full", "alice@example.com", "2025-01-01", deptId);
         // Mid-month hire on 2026-11-16 (Monday) -> 10 of 20 working days active when Nov 26 is holiday
@@ -237,125 +229,80 @@ class Phase4PayrollIntegrationTest {
                         .header(AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk());
 
-        // Non-admin cannot generate payroll run
-        mockMvc.perform(post("/payroll/runs")
+        // Non-admin cannot generate payroll
+        mockMvc.perform(post("/payroll/employees/" + fullEmpId)
                         .header(AUTHORIZATION, "Bearer " + aliceToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("year", 2026, "month", 11))))
                 .andExpect(status().isForbidden());
 
-        // Admin generates DRAFT payroll run for 2026-11
-        MvcResult runRes = mockMvc.perform(post("/payroll/runs")
+        // Admin generates payroll for Alice
+        MvcResult alicePayslipRes = mockMvc.perform(post("/payroll/employees/" + fullEmpId)
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("year", 2026, "month", 11))))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("DRAFT"))
-                .andExpect(jsonPath("$.employeeCount").value(2))
-                // Alice Net = 5155.00, Bob Net = 2600.00 -> Total Net = 7755.00
-                .andExpect(jsonPath("$.totalGross").value(9600.0))
-                .andExpect(jsonPath("$.totalNet").value(7755.0))
+                .andExpect(jsonPath("$.employeeId").value(fullEmpId))
+                .andExpect(jsonPath("$.year").value(2026))
+                .andExpect(jsonPath("$.month").value(11))
+                .andExpect(jsonPath("$.overtimePay").value(100.0))
+                .andExpect(jsonPath("$.grossPay").value(6600.0))
+                .andExpect(jsonPath("$.unpaidDeduction").value(650.0))
+                .andExpect(jsonPath("$.taxAmount").value(595.0))
+                .andExpect(jsonPath("$.netPay").value(5155.0))
                 .andReturn();
-        long runId = body(runRes).get("id").asLong();
+        long alicePayslipId = body(alicePayslipRes).get("id").asLong();
 
-        // Fetch run payslips and verify Alice + Bob figures
-        MvcResult payslipsRes = mockMvc.perform(get("/payroll/runs/" + runId + "/payslips")
+        // Regenerating payroll for the same employee & month updates the existing payslip cleanly
+        mockMvc.perform(post("/payroll/employees/" + fullEmpId)
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("year", 2026, "month", 11))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(alicePayslipId))
+                .andExpect(jsonPath("$.netPay").value(5155.0));
+
+        // Admin generates payroll for mid-hire Bob
+        mockMvc.perform(post("/payroll/employees/" + midHireId)
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("year", 2026, "month", 11))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.employeeId").value(midHireId))
+                .andExpect(jsonPath("$.activeWorkingDays").value(10))
+                .andExpect(jsonPath("$.proratedBaseSalary").value(2000.0))
+                .andExpect(jsonPath("$.grossPay").value(3000.0))
+                .andExpect(jsonPath("$.netPay").value(2600.0));
+
+        // Admin retrieves all payslips of all employees
+        mockMvc.perform(get("/payroll/payslips")
                         .header(AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(2))
                 .andExpect(jsonPath("$.content[0].employeeId").value(fullEmpId))
-                .andExpect(jsonPath("$.content[0].overtimePay").value(100.0))
-                .andExpect(jsonPath("$.content[0].unpaidDeduction").value(650.0))
-                .andExpect(jsonPath("$.content[0].taxAmount").value(595.0))
-                .andExpect(jsonPath("$.content[0].netPay").value(5155.0))
-                .andExpect(jsonPath("$.content[1].employeeId").value(midHireId))
-                .andExpect(jsonPath("$.content[1].activeWorkingDays").value(10))
-                .andExpect(jsonPath("$.content[1].proratedBaseSalary").value(2000.0))
-                .andExpect(jsonPath("$.content[1].netPay").value(2600.0))
-                .andReturn();
-        long alicePayslipId = body(payslipsRes).get("content").get(0).get("id").asLong();
+                .andExpect(jsonPath("$.content[1].employeeId").value(midHireId));
 
-        // DRAFT payslips are hidden from non-admin my-payslips and GET /payroll/payslips/{id}
-        mockMvc.perform(get("/payroll/my-payslips").header(AUTHORIZATION, "Bearer " + aliceToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(0));
-
-        mockMvc.perform(get("/payroll/payslips/" + alicePayslipId).header(AUTHORIZATION, "Bearer " + aliceToken))
+        // Non-admin blocked from retrieving all payslips
+        mockMvc.perform(get("/payroll/payslips")
+                        .header(AUTHORIZATION, "Bearer " + aliceToken))
                 .andExpect(status().isForbidden());
 
-        // Add BONUS (+500) and DEDUCTION (+100) to Alice's DRAFT payslip
-        mockMvc.perform(post("/payroll/runs/" + runId + "/payslips/" + alicePayslipId + "/adjustments")
-                        .header(AUTHORIZATION, "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "type", "BONUS", "amount", 500.00, "reason", "Spot award"))))
-                .andExpect(status().isCreated());
-
-        mockMvc.perform(post("/payroll/runs/" + runId + "/payslips/" + alicePayslipId + "/adjustments")
-                        .header(AUTHORIZATION, "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "type", "DEDUCTION", "amount", 100.00, "reason", "Locker key"))))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.grossPay").value(7100.0))
-                .andExpect(jsonPath("$.taxAmount").value(645.0))
-                .andExpect(jsonPath("$.netPay").value(5505.0))
-                .andExpect(jsonPath("$.adjustments.length()").value(2));
-
-        // Regenerating DRAFT run replaces payslips cleanly and recalculates without previous ad-hoc adjustments
-        mockMvc.perform(post("/payroll/runs")
-                        .header(AUTHORIZATION, "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("year", 2026, "month", 11))))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.totalNet").value(7755.0));
-
-        long regeneratedAlicePayslipId = body(mockMvc.perform(get("/payroll/runs/" + runId + "/payslips")
-                        .header(AUTHORIZATION, "Bearer " + adminToken)).andReturn())
-                .get("content").get(0).get("id").asLong();
-
-        // Cannot mark-paid before finalizing (409)
-        mockMvc.perform(patch("/payroll/runs/" + runId + "/mark-paid")
-                        .header(AUTHORIZATION, "Bearer " + adminToken))
-                .andExpect(status().isConflict());
-
-        // Finalize run -> locks adjustments & regeneration
-        mockMvc.perform(patch("/payroll/runs/" + runId + "/finalize")
-                        .header(AUTHORIZATION, "Bearer " + adminToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("FINALIZED"));
-
-        mockMvc.perform(post("/payroll/runs/" + runId + "/payslips/" + regeneratedAlicePayslipId + "/adjustments")
-                        .header(AUTHORIZATION, "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "type", "BONUS", "amount", 100.00, "reason", "Too late"))))
-                .andExpect(status().isConflict());
-
-        mockMvc.perform(post("/payroll/runs")
-                        .header(AUTHORIZATION, "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("year", 2026, "month", 11))))
-                .andExpect(status().isConflict());
-
-        // Now Alice can view her finalized payslip, Bob cannot view Alice's payslip (403)
-        mockMvc.perform(get("/payroll/my-payslips").header(AUTHORIZATION, "Bearer " + aliceToken))
+        // Employee retrieves own payslips by employeeId; blocked from another employee's; Admin can retrieve any
+        mockMvc.perform(get("/payroll/employees/" + fullEmpId + "?year=2026&month=11")
+                        .header(AUTHORIZATION, "Bearer " + aliceToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].netPay").value(5155.0));
 
-        mockMvc.perform(get("/payroll/payslips/" + regeneratedAlicePayslipId).header(AUTHORIZATION, "Bearer " + aliceToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.netPay").value(5155.0));
-
-        mockMvc.perform(get("/payroll/payslips/" + regeneratedAlicePayslipId).header(AUTHORIZATION, "Bearer " + bobToken))
+        mockMvc.perform(get("/payroll/employees/" + fullEmpId)
+                        .header(AUTHORIZATION, "Bearer " + bobToken))
                 .andExpect(status().isForbidden());
 
-        // Mark run as PAID
-        mockMvc.perform(patch("/payroll/runs/" + runId + "/mark-paid")
+        mockMvc.perform(get("/payroll/employees/" + midHireId)
                         .header(AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("PAID"));
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].netPay").value(2600.0));
 
         // Mid-hire Bob (who has payslips but no attendance/leave records) cannot be deleted (409 Conflict)
         mockMvc.perform(delete("/employees/" + midHireId).header(AUTHORIZATION, "Bearer " + adminToken))

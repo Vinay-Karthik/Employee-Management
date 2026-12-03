@@ -6,7 +6,6 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.example.employeemanagement.dto.*;
-import org.example.employeemanagement.entity.LeaveStatus;
 import org.example.employeemanagement.entity.LeaveType;
 import org.example.employeemanagement.security.EmployeeUserDetails;
 import org.example.employeemanagement.service.LeaveService;
@@ -34,7 +33,8 @@ public class LeaveController {
     public ResponseEntity<LeaveRequestDto> apply(
             @Valid @RequestBody ApplyLeaveRequest request,
             @AuthenticationPrincipal EmployeeUserDetails currentUser) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(leaveService.apply(request, currentUser));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(leaveService.apply(request, currentUser));
     }
 
     @GetMapping("/my")
@@ -42,7 +42,8 @@ public class LeaveController {
     public ResponseEntity<Page<LeaveRequestDto>> getMyRequests(
             @PageableDefault(page = 0, size = 10, sort = "createdAt") Pageable pageable,
             @AuthenticationPrincipal EmployeeUserDetails currentUser) {
-        return ResponseEntity.ok(leaveService.getMyRequests(pageable, currentUser));
+        return ResponseEntity.status(HttpStatus.OK)
+                .body(leaveService.getMyRequests(pageable, currentUser));
     }
 
     @GetMapping("/balances/{employeeId}")
@@ -50,44 +51,43 @@ public class LeaveController {
             @PathVariable @Positive Long employeeId,
             @RequestParam(required = false) @Min(2000) @Max(2100) Integer year,
             @AuthenticationPrincipal EmployeeUserDetails currentUser) {
-        return ResponseEntity.ok(leaveService.getBalancesByEmployee(employeeId, year, currentUser));
+        return ResponseEntity.status(HttpStatus.OK)
+                .body(leaveService.getBalancesByEmployee(employeeId, year, currentUser));
     }
 
     @GetMapping
     public ResponseEntity<Page<LeaveRequestDto>> getAll(
-            @RequestParam(required = false) @Positive Long employeeId,
-            @RequestParam(required = false) @Positive Long departmentId,
-            @RequestParam(required = false) LeaveStatus status,
-            @RequestParam(required = false) LeaveType leaveType,
-            @RequestParam(required = false) LocalDate from,
-            @RequestParam(required = false) LocalDate to,
             @PageableDefault(page = 0, size = 10, sort = "createdAt") Pageable pageable,
             @AuthenticationPrincipal EmployeeUserDetails currentUser) {
-        return ResponseEntity.ok(
-                leaveService.getAll(employeeId, departmentId, status, leaveType, from, to, pageable, currentUser));
+        return ResponseEntity.ok(leaveService.getAll(pageable, currentUser));
     }
 
     @PatchMapping("/{id}/approve")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<LeaveRequestDto> approve(
             @PathVariable @Positive Long id,
             @Valid @RequestBody(required = false) LeaveDecisionRequest request,
             @AuthenticationPrincipal EmployeeUserDetails currentUser) {
-        return ResponseEntity.ok(leaveService.approve(id, request, currentUser));
+        return ResponseEntity.status(HttpStatus.OK)
+                .body(leaveService.approve(id, request, currentUser));
     }
 
     @PatchMapping("/{id}/reject")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<LeaveRequestDto> reject(
             @PathVariable @Positive Long id,
             @Valid @RequestBody(required = false) LeaveDecisionRequest request,
             @AuthenticationPrincipal EmployeeUserDetails currentUser) {
-        return ResponseEntity.ok(leaveService.reject(id, request, currentUser));
+        return ResponseEntity.status(HttpStatus.OK)
+                .body(leaveService.reject(id, request, currentUser));
     }
 
     @PatchMapping("/{id}/cancel")
     public ResponseEntity<LeaveRequestDto> cancel(
             @PathVariable @Positive Long id,
             @AuthenticationPrincipal EmployeeUserDetails currentUser) {
-        return ResponseEntity.ok(leaveService.cancel(id, currentUser));
+        return ResponseEntity.status(HttpStatus.OK)
+                .body(leaveService.cancel(id, currentUser));
     }
 
     @GetMapping("/policies")
@@ -107,7 +107,12 @@ public class LeaveController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Map<String, Object>> initializeBalances(
             @RequestParam(required = false) @Min(2000) @Max(2100) Integer year) {
-        int targetYear = year != null ? year : LocalDate.now().getYear();
+        int targetYear;
+        if (year != null) {
+            targetYear = year;
+        } else {
+            targetYear = LocalDate.now().getYear();
+        }
         int created = leaveService.initializeBalancesForYear(targetYear);
         return ResponseEntity.ok(Map.of("year", targetYear, "createdBalances", created));
     }

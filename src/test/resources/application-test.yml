@@ -32,12 +32,6 @@ attendance:
   half-day-threshold-minutes: 240
   absent-mark-cron: "-"
 
-app:
-  notifications:
-    enabled: false
-    from: "no-reply@employeemanagement.test"
-    log-file: "target/test-email-notifications.log"
-
 rate:
   limit:
     capacity: 100

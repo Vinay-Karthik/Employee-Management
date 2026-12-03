@@ -26,7 +26,6 @@ class PayrollCalculatorTest {
 
     @Test
     void fullMonthWithOvertimeAbsenceUnpaidLeaveAndFlatTaxCalculatesAccurately() {
-        PayrollRun run = PayrollRun.builder().id(1L).payYear(2026).payMonth(11).status(PayrollRunStatus.DRAFT).build();
         Employee emp = Employee.builder().id(10L).name("Alice").build();
         SalaryStructure salary = SalaryStructure.builder()
                 .employee(emp)
@@ -40,15 +39,17 @@ class PayrollCalculatorTest {
                 .build();
 
         Payslip p = calculator.calculatePayslip(
-                run,
                 emp,
                 salary,
+                2026,
+                11,
                 20,
                 20,
                 new BigDecimal("18.00"),
                 new BigDecimal("1.00"),
                 new BigDecimal("1.00"),
-                120);
+                120,
+                "admin");
 
         assertEquals(new BigDecimal("5000.00"), p.getProratedBaseSalary());
         assertEquals(new BigDecimal("2.00"), p.getOvertimeHours());
@@ -62,25 +63,10 @@ class PayrollCalculatorTest {
         assertEquals(new BigDecimal("1445.00"), p.getTotalDeductions());
         // Net = 6600 - 1445 = 5155.00
         assertEquals(new BigDecimal("5155.00"), p.getNetPay());
-
-        // Apply +500 bonus and +100 deduction
-        p.getAdjustments().add(PayrollAdjustment.builder()
-                .payslip(p).type(AdjustmentType.BONUS).amount(new BigDecimal("500.00")).reason("Spot award").build());
-        p.getAdjustments().add(PayrollAdjustment.builder()
-                .payslip(p).type(AdjustmentType.DEDUCTION).amount(new BigDecimal("100.00")).reason("Equipment").build());
-        calculator.recomputeTotals(p, salary.getTaxRatePercent());
-
-        assertEquals(new BigDecimal("7100.00"), p.getGrossPay());
-        // Taxable = 7100 - 650 = 6450 -> 10% = 645.00
-        assertEquals(new BigDecimal("645.00"), p.getTaxAmount());
-        // Total deductions = 650 + 200 + 645 + 100 = 1595.00
-        assertEquals(new BigDecimal("1595.00"), p.getTotalDeductions());
-        assertEquals(new BigDecimal("5505.00"), p.getNetPay());
     }
 
     @Test
     void midMonthHireProratesFixedComponentsAndStandardDeductionsByWorkingDayRatio() {
-        PayrollRun run = PayrollRun.builder().id(2L).payYear(2026).payMonth(11).status(PayrollRunStatus.DRAFT).build();
         Employee emp = Employee.builder().id(11L).name("Bob").build();
         SalaryStructure salary = SalaryStructure.builder()
                 .employee(emp)
@@ -95,8 +81,8 @@ class PayrollCalculatorTest {
 
         // 10 / 20 active working days = 0.50 ratio
         Payslip p = calculator.calculatePayslip(
-                run, emp, salary, 20, 10,
-                new BigDecimal("10.00"), BigDecimal.ZERO, BigDecimal.ZERO, 0);
+                emp, salary, 2026, 11, 20, 10,
+                new BigDecimal("10.00"), BigDecimal.ZERO, BigDecimal.ZERO, 0, "admin");
 
         assertEquals(new BigDecimal("2000.00"), p.getProratedBaseSalary());
         assertEquals(new BigDecimal("500.00"), p.getHra());
@@ -110,7 +96,6 @@ class PayrollCalculatorTest {
 
     @Test
     void netPayFloorsAtZeroWhenDeductionsExceedGross() {
-        PayrollRun run = PayrollRun.builder().id(3L).payYear(2026).payMonth(11).status(PayrollRunStatus.DRAFT).build();
         Employee emp = Employee.builder().id(12L).name("Carol").build();
         SalaryStructure salary = SalaryStructure.builder()
                 .employee(emp)
@@ -124,8 +109,8 @@ class PayrollCalculatorTest {
                 .build();
 
         Payslip p = calculator.calculatePayslip(
-                run, emp, salary, 20, 20,
-                new BigDecimal("20.00"), BigDecimal.ZERO, BigDecimal.ZERO, 0);
+                emp, salary, 2026, 11, 20, 20,
+                new BigDecimal("20.00"), BigDecimal.ZERO, BigDecimal.ZERO, 0, "admin");
 
         assertEquals(new BigDecimal("1000.00"), p.getGrossPay());
         assertEquals(new BigDecimal("0.00"), p.getNetPay());

@@ -2,7 +2,6 @@ package org.example.employeemanagement.controller;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
-import org.example.employeemanagement.dto.AssignManagerRequest;
 import org.example.employeemanagement.dto.DepartmentDto;
 import org.example.employeemanagement.dto.EmployeeDto;
 import org.example.employeemanagement.service.DepartmentService;
@@ -54,13 +53,6 @@ public class DepartmentController {
    public ResponseEntity<DepartmentDto> update(@PathVariable @Positive Long id,
                                                @Valid @RequestBody DepartmentDto dto) {
       return ResponseEntity.ok(departmentService.update(id, dto));
-   }
-
-   @PutMapping("/{id}/manager")
-   @PreAuthorize("hasRole('ADMIN')")
-   public ResponseEntity<DepartmentDto> assignManager(@PathVariable @Positive Long id,
-                                                      @Valid @RequestBody AssignManagerRequest request) {
-      return ResponseEntity.ok(departmentService.assignManager(id, request));
    }
 
    @DeleteMapping("/{id}")

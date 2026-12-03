@@ -1,6 +1,5 @@
 package org.example.employeemanagement.repository;
 
-import org.example.employeemanagement.entity.PayrollRunStatus;
 import org.example.employeemanagement.entity.Payslip;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -9,27 +8,53 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.Collection;
 import java.util.Optional;
 
 @Repository
 public interface PayslipRepository extends JpaRepository<Payslip, Long> {
 
-    @Query(
-            value = "SELECT p FROM Payslip p JOIN FETCH p.payrollRun r JOIN FETCH p.employee e LEFT JOIN FETCH e.department WHERE r.id = :runId",
-            countQuery = "SELECT COUNT(p) FROM Payslip p WHERE p.payrollRun.id = :runId")
-    Page<Payslip> findByPayrollRunIdWithDetails(@Param("runId") Long runId, Pageable pageable);
+    Optional<Payslip> findByEmployeeIdAndPayYearAndPayMonth(Long employeeId, int payYear, int payMonth);
 
     @Query(
-            value = "SELECT p FROM Payslip p JOIN FETCH p.payrollRun r JOIN FETCH p.employee e LEFT JOIN FETCH e.department WHERE e.id = :employeeId AND r.status IN :statuses",
-            countQuery = "SELECT COUNT(p) FROM Payslip p WHERE p.employee.id = :employeeId AND p.payrollRun.status IN :statuses")
-    Page<Payslip> findByEmployeeIdAndRunStatusInWithDetails(
+            value = """
+                    SELECT p FROM Payslip p
+                    JOIN FETCH p.employee e
+                    LEFT JOIN FETCH e.department
+                    WHERE e.id = :employeeId
+                      AND (:year IS NULL OR p.payYear = :year)
+                      AND (:month IS NULL OR p.payMonth = :month)
+                    """,
+            countQuery = """
+                    SELECT COUNT(p) FROM Payslip p
+                    WHERE p.employee.id = :employeeId
+                      AND (:year IS NULL OR p.payYear = :year)
+                      AND (:month IS NULL OR p.payMonth = :month)
+                    """
+    )
+    Page<Payslip> findByEmployeeIdWithDetails(
             @Param("employeeId") Long employeeId,
-            @Param("statuses") Collection<PayrollRunStatus> statuses,
+            @Param("year") Integer year,
+            @Param("month") Integer month,
             Pageable pageable);
 
-    @Query("SELECT p FROM Payslip p JOIN FETCH p.payrollRun r JOIN FETCH p.employee e LEFT JOIN FETCH e.department LEFT JOIN FETCH p.adjustments WHERE p.id = :id")
-    Optional<Payslip> findByIdWithDetails(@Param("id") Long id);
+    @Query(
+            value = """
+                    SELECT p FROM Payslip p
+                    JOIN FETCH p.employee e
+                    LEFT JOIN FETCH e.department
+                    WHERE (:year IS NULL OR p.payYear = :year)
+                      AND (:month IS NULL OR p.payMonth = :month)
+                    """,
+            countQuery = """
+                    SELECT COUNT(p) FROM Payslip p
+                    WHERE (:year IS NULL OR p.payYear = :year)
+                      AND (:month IS NULL OR p.payMonth = :month)
+                    """
+    )
+    Page<Payslip> findAllWithDetails(
+            @Param("year") Integer year,
+            @Param("month") Integer month,
+            Pageable pageable);
 
     boolean existsByEmployeeId(Long employeeId);
 }

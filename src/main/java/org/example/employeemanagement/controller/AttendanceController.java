@@ -10,7 +10,6 @@ import org.example.employeemanagement.dto.CheckInRequest;
 import org.example.employeemanagement.dto.CheckOutRequest;
 import org.example.employeemanagement.dto.ManualAttendanceRequest;
 import org.example.employeemanagement.dto.UpdateAttendanceRequest;
-import org.example.employeemanagement.entity.AttendanceStatus;
 import org.example.employeemanagement.security.EmployeeUserDetails;
 import org.example.employeemanagement.service.AttendanceService;
 import org.springframework.data.domain.Page;
@@ -21,8 +20,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-
-import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/attendance")
@@ -69,14 +66,9 @@ public class AttendanceController {
 
    @GetMapping
    public ResponseEntity<Page<AttendanceDto>> getAll(
-           @RequestParam(required = false) @Positive Long employeeId,
-           @RequestParam(required = false) @Positive Long departmentId,
-           @RequestParam(required = false) LocalDate from,
-           @RequestParam(required = false) LocalDate to,
-           @RequestParam(required = false) AttendanceStatus status,
            @PageableDefault(page = 0, size = 10, sort = "date") Pageable pageable,
            @AuthenticationPrincipal EmployeeUserDetails currentUser) {
-      return ResponseEntity.ok(attendanceService.getAll(employeeId, departmentId, from, to, status, pageable, currentUser));
+      return ResponseEntity.ok(attendanceService.getAll(pageable, currentUser));
    }
 
    @GetMapping("/employee/{employeeId}")

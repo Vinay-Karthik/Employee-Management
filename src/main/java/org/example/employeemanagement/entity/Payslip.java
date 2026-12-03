@@ -2,23 +2,24 @@ package org.example.employeemanagement.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
-import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.List;
+import java.time.Instant;
 
 @Entity
 @Table(
         name = "payslips",
-        uniqueConstraints = @UniqueConstraint(name = "uk_payslips_run_employee", columnNames = {"payroll_run_id", "employee_id"})
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_payslips_employee_year_month",
+                columnNames = {"employee_id", "pay_year", "pay_month"}
+        )
 )
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@ToString(exclude = {"payrollRun", "employee", "adjustments"})
+@ToString(exclude = {"employee"})
 public class Payslip {
 
     @Id
@@ -26,12 +27,14 @@ public class Payslip {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "payroll_run_id", nullable = false)
-    private PayrollRun payrollRun;
-
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "employee_id", nullable = false)
     private Employee employee;
+
+    @Column(name = "pay_year", nullable = false)
+    private int payYear;
+
+    @Column(name = "pay_month", nullable = false)
+    private int payMonth;
 
     @Column(name = "working_days_in_month", nullable = false)
     private int workingDaysInMonth;
@@ -71,10 +74,6 @@ public class Payslip {
     @Builder.Default
     private BigDecimal overtimePay = BigDecimal.ZERO;
 
-    @Column(name = "bonus_total", nullable = false, precision = 12, scale = 2)
-    @Builder.Default
-    private BigDecimal bonusTotal = BigDecimal.ZERO;
-
     @Column(name = "gross_pay", nullable = false, precision = 12, scale = 2)
     private BigDecimal grossPay;
 
@@ -90,20 +89,17 @@ public class Payslip {
     @Builder.Default
     private BigDecimal taxAmount = BigDecimal.ZERO;
 
-    @Column(name = "other_deductions", nullable = false, precision = 12, scale = 2)
-    @Builder.Default
-    private BigDecimal otherDeductions = BigDecimal.ZERO;
-
     @Column(name = "total_deductions", nullable = false, precision = 12, scale = 2)
     private BigDecimal totalDeductions;
 
     @Column(name = "net_pay", nullable = false, precision = 12, scale = 2)
     private BigDecimal netPay;
 
-    @OneToMany(mappedBy = "payslip", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
-    @BatchSize(size = 50)
-    @Builder.Default
-    private List<PayrollAdjustment> adjustments = new ArrayList<>();
+    @Column(name = "generated_by", nullable = false, length = 50)
+    private String generatedBy;
+
+    @Column(name = "generated_at", nullable = false)
+    private Instant generatedAt;
 
     @Override
     public boolean equals(Object o) {

@@ -1,9 +1,12 @@
 package org.example.employeemanagement.service;
 
 import lombok.RequiredArgsConstructor;
-import org.example.employeemanagement.dto.*;
+import org.example.employeemanagement.dto.GenerateEmployeePayrollRequest;
+import org.example.employeemanagement.dto.PayslipDto;
+import org.example.employeemanagement.dto.SalaryStructureDto;
+import org.example.employeemanagement.dto.UpsertSalaryStructureRequest;
 import org.example.employeemanagement.entity.*;
-import org.example.employeemanagement.event.PayrollFinalizedEvent;
+import org.example.employeemanagement.event.PayslipGeneratedEvent;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.mapper.PayrollMapper;
 import org.example.employeemanagement.repository.*;
@@ -17,10 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.util.*;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -29,7 +33,6 @@ import java.util.stream.Collectors;
 public class PayrollService {
 
     private final SalaryStructureRepository salaryStructureRepository;
-    private final PayrollRunRepository payrollRunRepository;
     private final PayslipRepository payslipRepository;
     private final EmployeeRepository employeeRepository;
     private final HolidayRepository holidayRepository;
@@ -68,7 +71,18 @@ public class PayrollService {
         return payrollMapper.toSalaryStructureDto(structure);
     }
 
-    public PayrollRunDto generateOrRegenerateRun(GeneratePayrollRunRequest request, EmployeeUserDetails currentUser) {
+    public PayslipDto generateEmployeePayroll(
+            Long employeeId,
+            GenerateEmployeePayrollRequest request,
+            EmployeeUserDetails currentUser) {
+        if (!employeeRepository.existsById(employeeId)) {
+            throw new ResourceNotFoundException("Employee", "id", employeeId);
+        }
+
+        SalaryStructure salary = salaryStructureRepository.findByEmployeeIdWithDetails(employeeId)
+                .orElseThrow(() -> new ResourceNotFoundException("SalaryStructure", "employeeId", employeeId));
+        Employee emp = salary.getEmployee();
+
         int year = request.getYear();
         int month = request.getMonth();
         YearMonth ym = YearMonth.of(year, month);
@@ -84,260 +98,125 @@ public class PayrollService {
             throw new IllegalStateException("No working days found for " + year + "-" + month);
         }
 
-        Optional<PayrollRun> existingOpt = payrollRunRepository.findByPayYearAndPayMonth(year, month);
-        PayrollRun run;
-        if (existingOpt.isPresent()) {
-            run = existingOpt.get();
-            if (run.getStatus() != PayrollRunStatus.DRAFT) {
-                throw new IllegalStateException("Payroll run for " + year + "-" + month
-                        + " is already " + run.getStatus() + " and cannot be regenerated");
-            }
-            run.getPayslips().clear();
-            payrollRunRepository.saveAndFlush(run);
+        final LocalDate activeStart;
+        if (emp.getHireDate().isAfter(monthStart)) {
+            activeStart = emp.getHireDate();
         } else {
-            run = PayrollRun.builder()
-                    .payYear(year)
-                    .payMonth(month)
-                    .status(PayrollRunStatus.DRAFT)
-                    .build();
+            activeStart = monthStart;
         }
 
-        List<SalaryStructure> salaryStructures = salaryStructureRepository.findAllWithDetails();
-        Map<Long, List<Attendance>> attendancesByEmployee = attendanceRepository.findByDateBetween(monthStart, monthEnd)
-                .stream()
-                .collect(Collectors.groupingBy(a -> a.getEmployee().getId()));
+        final LocalDate activeEnd;
+        if (emp.getTerminationDate() != null && emp.getTerminationDate().isBefore(monthEnd)) {
+            activeEnd = emp.getTerminationDate();
+        } else {
+            activeEnd = monthEnd;
+        }
+
+        if (activeEnd.isBefore(activeStart)) {
+            throw new IllegalStateException("Employee has no active days in " + year + "-" + month);
+        }
+
+        List<LocalDate> activeWorkingDates = workingDatesInMonth.stream()
+                .filter(d -> !d.isBefore(activeStart) && !d.isAfter(activeEnd))
+                .toList();
+        if (activeWorkingDates.isEmpty()) {
+            throw new IllegalStateException("Employee has no active working days in " + year + "-" + month);
+        }
+
+        List<Attendance> empAttendances = attendanceRepository
+                .findByEmployeeIdAndDateBetween(emp.getId(), activeStart, activeEnd);
+
+        BigDecimal presentDays = BigDecimal.ZERO;
+        BigDecimal absentDays = BigDecimal.ZERO;
+        long overtimeMinutes = 0;
+
+        for (Attendance a : empAttendances) {
+            switch (a.getStatus()) {
+                case PRESENT, LATE -> presentDays = presentDays.add(BigDecimal.ONE);
+                case HALF_DAY -> presentDays = presentDays.add(PayrollCalculator.halfDayValue());
+                case ABSENT -> absentDays = absentDays.add(BigDecimal.ONE);
+                case ON_LEAVE, HOLIDAY, WEEKEND -> {
+                }
+            }
+            if (a.getOvertimeMinutes() != null) {
+                overtimeMinutes += a.getOvertimeMinutes();
+            }
+        }
 
         Set<LeaveType> unpaidLeaveTypes = leavePolicyRepository.findAll().stream()
                 .filter(p -> !p.isPaid())
                 .map(LeavePolicy::getLeaveType)
                 .collect(Collectors.toSet());
 
-        Map<Long, List<LeaveRequest>> approvedUnpaidLeavesByEmployee = leaveRequestRepository
+        List<LeaveRequest> unpaidLeaves = leaveRequestRepository
                 .findByStatusOverlappingRange(LeaveStatus.APPROVED, monthStart, monthEnd)
                 .stream()
+                .filter(lr -> lr.getEmployee().getId().equals(emp.getId()))
                 .filter(lr -> unpaidLeaveTypes.contains(lr.getLeaveType()))
-                .collect(Collectors.groupingBy(lr -> lr.getEmployee().getId()));
-
-        List<Payslip> generatedPayslips = new ArrayList<>();
-        for (SalaryStructure salary : salaryStructures) {
-            Employee emp = salary.getEmployee();
-            if (salary.getEffectiveFrom().isAfter(monthEnd)) {
-                continue;
-            }
-            if (emp.getHireDate().isAfter(monthEnd)) {
-                continue;
-            }
-            if (emp.getTerminationDate() != null && emp.getTerminationDate().isBefore(monthStart)) {
-                continue;
-            }
-
-            LocalDate activeStart = emp.getHireDate().isAfter(monthStart) ? emp.getHireDate() : monthStart;
-            LocalDate activeEnd = (emp.getTerminationDate() != null && emp.getTerminationDate().isBefore(monthEnd))
-                    ? emp.getTerminationDate()
-                    : monthEnd;
-
-            if (activeEnd.isBefore(activeStart)) {
-                continue;
-            }
-
-            List<LocalDate> activeWorkingDates = workingDatesInMonth.stream()
-                    .filter(d -> !d.isBefore(activeStart) && !d.isAfter(activeEnd))
-                    .toList();
-            if (activeWorkingDates.isEmpty()) {
-                continue;
-            }
-
-            List<Attendance> empAttendances = attendancesByEmployee
-                    .getOrDefault(emp.getId(), List.of())
-                    .stream()
-                    .filter(a -> !a.getDate().isBefore(activeStart) && !a.getDate().isAfter(activeEnd))
-                    .toList();
-
-            BigDecimal presentDays = BigDecimal.ZERO;
-            BigDecimal absentDays = BigDecimal.ZERO;
-            long overtimeMinutes = 0;
-
-            for (Attendance a : empAttendances) {
-                switch (a.getStatus()) {
-                    case PRESENT, LATE -> presentDays = presentDays.add(BigDecimal.ONE);
-                    case HALF_DAY -> presentDays = presentDays.add(PayrollCalculator.halfDayValue());
-                    case ABSENT -> absentDays = absentDays.add(BigDecimal.ONE);
-                    case ON_LEAVE, HOLIDAY, WEEKEND -> {
-                    }
-                }
-                if (a.getOvertimeMinutes() != null) {
-                    overtimeMinutes += a.getOvertimeMinutes();
-                }
-            }
-
-            BigDecimal unpaidLeaveDays = calculateUnpaidLeaveDays(
-                    approvedUnpaidLeavesByEmployee.getOrDefault(emp.getId(), List.of()),
-                    activeWorkingDates,
-                    activeStart,
-                    activeEnd);
-
-            Payslip payslip = payrollCalculator.calculatePayslip(
-                    run,
-                    emp,
-                    salary,
-                    workingDatesInMonth.size(),
-                    activeWorkingDates.size(),
-                    presentDays,
-                    absentDays,
-                    unpaidLeaveDays,
-                    overtimeMinutes);
-            generatedPayslips.add(payslip);
-        }
-
-        if (generatedPayslips.isEmpty()) {
-            throw new IllegalStateException("No eligible employees with salary structures found for " + year + "-" + month);
-        }
-
-        run.getPayslips().addAll(generatedPayslips);
-        run.setGeneratedBy(currentUser.getUsername());
-        run.setGeneratedAt(Instant.now());
-        recalculateRunTotals(run);
-
-        return payrollMapper.toPayrollRunDto(payrollRunRepository.save(run));
-    }
-
-    public PayslipDto addAdjustment(Long runId, Long payslipId, AddPayrollAdjustmentRequest request) {
-        PayrollRun run = payrollRunRepository.findById(runId)
-                .orElseThrow(() -> new ResourceNotFoundException("PayrollRun", "id", runId));
-
-        if (run.getStatus() != PayrollRunStatus.DRAFT) {
-            throw new IllegalStateException("Adjustments can only be added to DRAFT payroll runs");
-        }
-
-        Payslip payslip = payslipRepository.findByIdWithDetails(payslipId)
-                .orElseThrow(() -> new ResourceNotFoundException("Payslip", "id", payslipId));
-
-        if (!payslip.getPayrollRun().getId().equals(runId)) {
-            throw new ResourceNotFoundException("Payslip", "id", payslipId);
-        }
-
-        SalaryStructure salary = salaryStructureRepository.findByEmployeeId(payslip.getEmployee().getId())
-                .orElseThrow(() -> new ResourceNotFoundException("SalaryStructure", "employeeId", payslip.getEmployee().getId()));
-
-        PayrollAdjustment adjustment = PayrollAdjustment.builder()
-                .payslip(payslip)
-                .type(request.getType())
-                .amount(money(request.getAmount()))
-                .reason(request.getReason().trim())
-                .createdAt(Instant.now())
-                .build();
-        payslip.getAdjustments().add(adjustment);
-
-        payrollCalculator.recomputeTotals(payslip, salary.getTaxRatePercent());
-        payslipRepository.save(payslip);
-
-        recalculateRunTotals(run);
-        payrollRunRepository.save(run);
-
-        return payrollMapper.toPayslipDto(payslip);
-    }
-
-    public PayrollRunDto finalizeRun(Long runId) {
-        PayrollRun run = payrollRunRepository.findById(runId)
-                .orElseThrow(() -> new ResourceNotFoundException("PayrollRun", "id", runId));
-
-        if (run.getStatus() != PayrollRunStatus.DRAFT) {
-            throw new IllegalStateException("Only DRAFT payroll runs can be finalized");
-        }
-
-        run.setStatus(PayrollRunStatus.FINALIZED);
-        run.setFinalizedAt(Instant.now());
-        PayrollRun saved = payrollRunRepository.save(run);
-
-        List<PayrollFinalizedEvent.PayslipNotificationItem> items = payslipRepository
-                .findByPayrollRunIdWithDetails(runId, Pageable.unpaged())
-                .getContent()
-                .stream()
-                .map(p -> PayrollFinalizedEvent.PayslipNotificationItem.builder()
-                        .payslipId(p.getId())
-                        .employeeId(p.getEmployee().getId())
-                        .employeeName(p.getEmployee().getName())
-                        .employeeEmail(p.getEmployee().getEmail())
-                        .grossPay(p.getGrossPay())
-                        .totalDeductions(p.getTotalDeductions())
-                        .netPay(p.getNetPay())
-                        .build())
                 .toList();
 
-        eventPublisher.publishEvent(PayrollFinalizedEvent.builder()
-                .payrollRunId(saved.getId())
-                .year(saved.getPayYear())
-                .month(saved.getPayMonth())
-                .items(items)
+        BigDecimal unpaidLeaveDays = calculateUnpaidLeaveDays(
+                unpaidLeaves,
+                activeWorkingDates,
+                activeStart,
+                activeEnd);
+
+        Payslip payslip = payslipRepository.findByEmployeeIdAndPayYearAndPayMonth(emp.getId(), year, month)
+                .orElseGet(() -> Payslip.builder()
+                        .employee(emp)
+                        .payYear(year)
+                        .payMonth(month)
+                        .build());
+
+        payrollCalculator.populatePayslip(
+                payslip,
+                salary,
+                workingDatesInMonth.size(),
+                activeWorkingDates.size(),
+                presentDays,
+                absentDays,
+                unpaidLeaveDays,
+                overtimeMinutes,
+                currentUser.getUsername());
+
+        Payslip saved = payslipRepository.save(payslip);
+
+        eventPublisher.publishEvent(PayslipGeneratedEvent.builder()
+                .payslipId(saved.getId())
+                .employeeId(emp.getId())
+                .employeeName(emp.getName())
+                .employeeEmail(emp.getEmail())
+                .year(year)
+                .month(month)
+                .grossPay(saved.getGrossPay())
+                .totalDeductions(saved.getTotalDeductions())
+                .netPay(saved.getNetPay())
                 .build());
 
-        return payrollMapper.toPayrollRunDto(saved);
+        return payrollMapper.toPayslipDto(saved);
     }
 
-    public PayrollRunDto markPaid(Long runId) {
-        PayrollRun run = payrollRunRepository.findById(runId)
-                .orElseThrow(() -> new ResourceNotFoundException("PayrollRun", "id", runId));
-
-        if (run.getStatus() != PayrollRunStatus.FINALIZED) {
-            throw new IllegalStateException("Only FINALIZED payroll runs can be marked as PAID");
+    @Transactional(readOnly = true)
+    public Page<PayslipDto> getPayslipsByEmployeeId(Long employeeId, Integer year, Integer month,
+                Pageable pageable, EmployeeUserDetails currentUser) {
+        if (currentUser.getRole() != Role.ROLE_ADMIN && !employeeId.equals(currentUser.getId())) {
+            throw new AccessDeniedException("You do not have permission to view another employee's payslips");
         }
-
-        run.setStatus(PayrollRunStatus.PAID);
-        run.setPaidAt(Instant.now());
-        return payrollMapper.toPayrollRunDto(payrollRunRepository.save(run));
-    }
-
-    @Transactional(readOnly = true)
-    public Page<PayrollRunDto> getAllRuns(Pageable pageable) {
-        return payrollRunRepository.findAll(pageable).map(payrollMapper::toPayrollRunDto);
-    }
-
-    @Transactional(readOnly = true)
-    public PayrollRunDto getRunById(Long runId) {
-        PayrollRun run = payrollRunRepository.findById(runId)
-                .orElseThrow(() -> new ResourceNotFoundException("PayrollRun", "id", runId));
-        return payrollMapper.toPayrollRunDto(run);
-    }
-
-    @Transactional(readOnly = true)
-    public Page<PayslipDto> getRunPayslips(Long runId, Pageable pageable) {
-        if (!payrollRunRepository.existsById(runId)) {
-            throw new ResourceNotFoundException("PayrollRun", "id", runId);
+        if (!employeeRepository.existsById(employeeId)) {
+            throw new ResourceNotFoundException("Employee", "id", employeeId);
         }
-        return payslipRepository.findByPayrollRunIdWithDetails(runId, pageable)
+        return payslipRepository.findByEmployeeIdWithDetails(employeeId, year, month, pageable)
                 .map(payrollMapper::toPayslipDto);
     }
 
     @Transactional(readOnly = true)
-    public Page<PayslipDto> getMyPayslips(Pageable pageable, EmployeeUserDetails currentUser) {
-        return payslipRepository.findByEmployeeIdAndRunStatusInWithDetails(
-                        currentUser.getId(),
-                        List.of(PayrollRunStatus.FINALIZED, PayrollRunStatus.PAID),
-                        pageable)
+    public Page<PayslipDto> getAllPayslips(Integer year, Integer month, Pageable pageable) {
+        return payslipRepository.findAllWithDetails(year, month, pageable)
                 .map(payrollMapper::toPayslipDto);
     }
 
-    @Transactional(readOnly = true)
-    public PayslipDto getPayslipById(Long id, EmployeeUserDetails currentUser) {
-        Payslip payslip = payslipRepository.findByIdWithDetails(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Payslip", "id", id));
-
-        if (currentUser.getRole() != Role.ROLE_ADMIN) {
-            if (!payslip.getEmployee().getId().equals(currentUser.getId())) {
-                throw new AccessDeniedException("You do not have permission to view another employee's payslip");
-            }
-            if (payslip.getPayrollRun().getStatus() == PayrollRunStatus.DRAFT) {
-                throw new AccessDeniedException("Draft payslips are not visible until payroll is finalized");
-            }
-        }
-        return payrollMapper.toPayslipDto(payslip);
-    }
-
-    private BigDecimal calculateUnpaidLeaveDays(
-            List<LeaveRequest> unpaidLeaves,
-            List<LocalDate> activeWorkingDates,
-            LocalDate activeStart,
-            LocalDate activeEnd) {
+    private BigDecimal calculateUnpaidLeaveDays(List<LeaveRequest> unpaidLeaves,
+            List<LocalDate> activeWorkingDates, LocalDate activeStart, LocalDate activeEnd) {
         BigDecimal total = BigDecimal.ZERO;
         Set<LocalDate> activeWorkingSet = new HashSet<>(activeWorkingDates);
 
@@ -349,8 +228,14 @@ public class PayrollService {
                     total = total.add(PayrollCalculator.halfDayValue());
                 }
             } else {
-                LocalDate overlapStart = leave.getStartDate().isAfter(activeStart) ? leave.getStartDate() : activeStart;
-                LocalDate overlapEnd = leave.getEndDate().isBefore(activeEnd) ? leave.getEndDate() : activeEnd;
+                LocalDate overlapStart = activeStart;
+                if (leave.getStartDate().isAfter(activeStart)) {
+                    overlapStart = leave.getStartDate();
+                }
+                LocalDate overlapEnd = activeEnd;
+                if (leave.getEndDate().isBefore(activeEnd)) {
+                    overlapEnd = leave.getEndDate();
+                }
                 for (LocalDate d : activeWorkingDates) {
                     if (!d.isBefore(overlapStart) && !d.isAfter(overlapEnd)) {
                         total = total.add(BigDecimal.ONE);
@@ -361,28 +246,14 @@ public class PayrollService {
         return total;
     }
 
-    private void recalculateRunTotals(PayrollRun run) {
-        BigDecimal totalGross = BigDecimal.ZERO;
-        BigDecimal totalDeductions = BigDecimal.ZERO;
-        BigDecimal totalNet = BigDecimal.ZERO;
-
-        for (Payslip p : run.getPayslips()) {
-            totalGross = totalGross.add(p.getGrossPay());
-            totalDeductions = totalDeductions.add(p.getTotalDeductions());
-            totalNet = totalNet.add(p.getNetPay());
-        }
-
-        run.setTotalGross(totalGross.setScale(2, RoundingMode.HALF_UP));
-        run.setTotalDeductions(totalDeductions.setScale(2, RoundingMode.HALF_UP));
-        run.setTotalNet(totalNet.setScale(2, RoundingMode.HALF_UP));
-        run.setEmployeeCount(run.getPayslips().size());
-    }
-
     private BigDecimal money(BigDecimal value) {
         return value.setScale(2, RoundingMode.HALF_UP);
     }
 
     private BigDecimal moneyOrZero(BigDecimal value) {
-        return value == null ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP) : money(value);
+        if (value == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return money(value);
     }
 }

@@ -111,12 +111,7 @@ class Phase3LeaveManagementIntegrationTest {
         leaveBalanceRepository.deleteAll();
         attendanceRepository.deleteAll();
         holidayRepository.deleteAll();
-        departmentRepository.findAll().forEach(d -> {
-            d.setManager(null);
-            departmentRepository.save(d);
-        });
         employeeRepository.findAll().forEach(e -> {
-            e.setManager(null);
             e.setDepartment(null);
             employeeRepository.save(e);
         });
@@ -135,13 +130,11 @@ class Phase3LeaveManagementIntegrationTest {
     }
 
     @Test
-    void leaveApplicationBusinessDaysHalfDayOverlapAndManagerApprovalWithAttendanceSync() throws Exception {
+    void leaveApplicationBusinessDaysHalfDayOverlapAndAdminApprovalWithAttendanceSync() throws Exception {
         long deptId = createDepartment("Engineering", "ENG");
-        long managerId = createEmployee("mgr", "Tech Lead", "mgr@example.com", "2025-01-01", deptId, null);
-        long devId = createEmployee("dev", "Dev User", "dev@example.com", "2025-01-01", deptId, managerId);
-        long peerId = createEmployee("peer", "Peer User", "peer@example.com", "2025-01-01", deptId, null);
+        long devId = createEmployee("dev", "Dev User", "dev@example.com", "2025-01-01", deptId);
+        long peerId = createEmployee("peer", "Peer User", "peer@example.com", "2025-01-01", deptId);
 
-        String mgrToken = login("mgr", "password123");
         String devToken = login("dev", "password123");
         String peerToken = login("peer", "password123");
 
@@ -243,7 +236,7 @@ class Phase3LeaveManagementIntegrationTest {
                 .andExpect(jsonPath("$.halfDay").value(true));
 
         // Peer cannot see dev's leave request in GET /leaves, nor approve it (403)
-        mockMvc.perform(get("/leaves").param("employeeId", String.valueOf(devId))
+        mockMvc.perform(get("/leaves")
                         .header(AUTHORIZATION, "Bearer " + peerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(0));
@@ -257,20 +250,19 @@ class Phase3LeaveManagementIntegrationTest {
                         .header(AUTHORIZATION, "Bearer " + devToken))
                 .andExpect(status().isForbidden());
 
-        // Manager sees dev's pending requests and approves leaveId
-        mockMvc.perform(get("/leaves").param("status", "PENDING")
-                        .header(AUTHORIZATION, "Bearer " + mgrToken))
+        // Admin sees dev's requests and approves leaveId
+        mockMvc.perform(get("/leaves")
+                        .header(AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(2));
 
         mockMvc.perform(patch("/leaves/" + leaveId + "/approve")
-                        .header(AUTHORIZATION, "Bearer " + mgrToken)
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("decisionNotes", "Enjoy your break"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"))
-                .andExpect(jsonPath("$.approverId").value(managerId))
-                .andExpect(jsonPath("$.approverRole").value("ROLE_EMPLOYEE"))
+                .andExpect(jsonPath("$.approverRole").value("ROLE_ADMIN"))
                 .andExpect(jsonPath("$.decisionNotes").value("Enjoy your break"));
 
         // Balance moved from pending (2) to used (2)
@@ -288,11 +280,6 @@ class Phase3LeaveManagementIntegrationTest {
         assertEquals(AttendanceStatus.ON_LEAVE,
                 attendanceRepository.findByEmployeeIdAndDate(devId, LocalDate.of(2026, 11, 27)).orElseThrow().getStatus());
 
-        // Before absent marking runs, manager (approver with no attendance) cannot be deleted due to leave requests
-        mockMvc.perform(delete("/employees/" + managerId).header(AUTHORIZATION, "Bearer " + adminToken))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Cannot delete employee with leave requests"));
-
         // Absent scheduler on 2026-11-25 does not overwrite dev's ON_LEAVE record
         attendanceService.markAbsentForDate(LocalDate.of(2026, 11, 25));
         assertEquals(AttendanceStatus.ON_LEAVE,
@@ -303,7 +290,7 @@ class Phase3LeaveManagementIntegrationTest {
 
     @Test
     void rejectionCancellationQuotaCheckCarryForwardAndPolicyUpdateWork() throws Exception {
-        long empId = createEmployee("sara", "Sara Lee", "sara@example.com", "2025-01-01", null, null);
+        long empId = createEmployee("sara", "Sara Lee", "sara@example.com", "2025-01-01", null);
         String saraToken = login("sara", "password123");
 
         // Request exceeding CASUAL quota (5.00) -> Mon 2026-11-02 to Mon 2026-11-09 (6 weekdays) fails 409
@@ -458,8 +445,7 @@ class Phase3LeaveManagementIntegrationTest {
             String name,
             String email,
             String hireDate,
-            Long departmentId,
-            Long managerId) throws Exception {
+            Long departmentId) throws Exception {
         var payload = new java.util.HashMap<String, Object>();
         payload.put("username", username);
         payload.put("name", name);
@@ -468,9 +454,6 @@ class Phase3LeaveManagementIntegrationTest {
         payload.put("hireDate", hireDate);
         if (departmentId != null) {
             payload.put("departmentId", departmentId);
-        }
-        if (managerId != null) {
-            payload.put("managerId", managerId);
         }
 
         MvcResult result = mockMvc.perform(post("/employees")

@@ -8,6 +8,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -17,8 +18,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.time.Duration;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 @Component
@@ -35,14 +34,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
    private long capacity;
 
    @Override
-   protected void doFilterInternal(HttpServletRequest request,
-                                   HttpServletResponse response,
-                                   FilterChain filterChain) throws ServletException, IOException {
+   protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+            FilterChain filterChain) throws ServletException, IOException {
 
       Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-      String key = (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getName()))
-              ? auth.getName()
-              : request.getRemoteAddr();
+      String key = request.getRemoteAddr();
+      if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getName())) {
+         key = auth.getName();
+      }
       Bucket bucket = buckets.asMap().computeIfAbsent(key, k -> createBucket());
 
       if (bucket.tryConsume(1)) {

@@ -37,14 +37,20 @@ public interface LeaveMapper {
         if (request.getApproverAdmin() != null) {
             return request.getApproverAdmin().getId();
         }
-        return request.getApprover() != null ? request.getApprover().getId() : null;
+        if (request.getApprover() != null) {
+            return request.getApprover().getId();
+        }
+        return null;
     }
 
     default String resolveApproverName(LeaveRequest request) {
         if (request.getApproverAdmin() != null) {
             return request.getApproverAdmin().getName();
         }
-        return request.getApprover() != null ? request.getApprover().getName() : null;
+        if (request.getApprover() != null) {
+            return request.getApprover().getName();
+        }
+        return null;
     }
 
     default String resolveApproverRole(LeaveRequest request) {
@@ -53,7 +59,10 @@ public interface LeaveMapper {
         }
         if (request.getApprover() != null) {
             Role role = request.getApprover().getRole();
-            return role != null ? role.name() : Role.ROLE_EMPLOYEE.name();
+            if (role != null) {
+                return role.name();
+            }
+            return Role.ROLE_EMPLOYEE.name();
         }
         return null;
     }

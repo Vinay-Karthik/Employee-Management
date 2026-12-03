@@ -15,7 +15,7 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-@ToString(exclude = {"password", "department", "manager", "attendances", "refreshTokens"})
+@ToString(exclude = {"password", "department", "attendances", "refreshTokens"})
 public class Employee {
 
     @Id
@@ -75,10 +75,6 @@ public class Employee {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "department_id")
     private Department department;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "manager_id")
-    private Employee manager;
 
     @OneToMany(mappedBy = "employee", fetch = FetchType.LAZY)
     @Builder.Default

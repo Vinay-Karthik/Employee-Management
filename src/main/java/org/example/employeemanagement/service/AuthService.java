@@ -47,14 +47,9 @@ public class AuthService {
 
     @Transactional
     public AdminDto registerAdmin(RegisterRequest request, EmployeeUserDetails currentUser) {
-        if (adminRepository.count() > 0) {
-            if (currentUser == null) {
-                throw new InsufficientAuthenticationException(
-                        "Admin authentication is required to create additional admins");
-            }
-            if (currentUser.getRole() != Role.ROLE_ADMIN) {
-                throw new AccessDeniedException("Only admins can create another admin account");
-            }
+        if (adminRepository.count() > 0 && (currentUser == null || currentUser.getRole() != Role.ROLE_ADMIN)) {
+            throw new AccessDeniedException(
+                    "Only an authenticated admin can create another admin account");
         }
 
         String username = request.getUsername().trim();
@@ -77,8 +72,8 @@ public class AuthService {
                 .createdAt(Instant.now())
                 .build();
 
-        admin = adminRepository.save(admin);
-        return adminMapper.toDto(admin);
+        Admin savedAdmin = adminRepository.save(admin);
+        return adminMapper.toDto(savedAdmin);
     }
 
     @Transactional

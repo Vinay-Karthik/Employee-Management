@@ -46,7 +46,4 @@ public class CreateEmployeeRequest {
 
    @Positive(message = "Department ID must be positive")
    private Long departmentId;
-
-   @Positive(message = "Manager ID must be positive")
-   private Long managerId;
 }

@@ -26,19 +26,19 @@ public class AuditAspect {
 
     @AfterReturning(pointcut = "auditedServices()", returning = "result")
     public void logSuccess(JoinPoint joinPoint, Object result) {
-        String actor = resolveActor(result);
-        log.info("AUDIT actor={} action={} status=SUCCESS",
-                actor, joinPoint.getSignature().toShortString());
+        String user = userLogged(result);
+        log.info("AUDIT user={} action={} status=SUCCESS",
+                user, joinPoint.getSignature().toShortString());
     }
 
     @AfterThrowing(pointcut = "auditedServices()", throwing = "ex")
     public void logFailure(JoinPoint joinPoint, Throwable ex) {
-        String actor = resolveActor(null);
-        log.warn("AUDIT actor={} action={} status=FAILED error={}",
-                actor, joinPoint.getSignature().toShortString(), ex.getClass().getSimpleName());
+        String user = userLogged(null);
+        log.warn("AUDIT user={} action={} status=FAILED error={}",
+                user, joinPoint.getSignature().toShortString(), ex.getClass().getSimpleName());
     }
 
-    private String resolveActor(Object result) {
+    private String userLogged(Object result) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getName())) {
             return auth.getName();

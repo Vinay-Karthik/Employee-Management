@@ -26,13 +26,15 @@ public class HolidayController {
     public ResponseEntity<Page<HolidayDto>> getAll(
             @RequestParam(required = false) @Min(2000) @Max(2100) Integer year,
             @PageableDefault(page = 0, size = 50, sort = "holidayDate") Pageable pageable) {
-        return ResponseEntity.ok(holidayService.getAll(year, pageable));
+        return ResponseEntity.status(HttpStatus.OK)
+                .body(holidayService.getAll(year, pageable));
     }
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<HolidayDto> create(@Valid @RequestBody HolidayDto dto) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(holidayService.create(dto));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(holidayService.create(dto));
     }
 
     @DeleteMapping("/{id}")

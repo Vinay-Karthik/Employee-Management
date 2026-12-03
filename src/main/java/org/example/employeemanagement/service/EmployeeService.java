@@ -22,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Locale;
-import java.util.Optional;
 
 @Service
 @Transactional
@@ -44,24 +43,8 @@ public class EmployeeService {
 
     @Transactional(readOnly = true)
     public Page<EmployeeDto> getAll(Pageable pageable, EmployeeUserDetails currentUser) {
-        return getAll(null, null, null, pageable, currentUser);
-    }
-
-    @Transactional(readOnly = true)
-    public Page<EmployeeDto> getAll(
-            Long departmentId,
-            EmploymentStatus status,
-            String keyword,
-            Pageable pageable,
-            EmployeeUserDetails currentUser) {
         if (currentUser.getRole() == Role.ROLE_ADMIN) {
-            if (departmentId == null && status == null && (keyword == null || keyword.isBlank())) {
-                return employeeRepository.findAllWithDetails(pageable).map(employeeMapper::toDto);
-            }
-            return employeeRepository.findAll(
-                            EmployeeSpecifications.withFilters(departmentId, status, keyword),
-                            pageable)
-                    .map(employeeMapper::toDto);
+            return employeeRepository.findAllWithDetails(pageable).map(employeeMapper::toDto);
         }
         return employeeRepository.findByIdWithDetails(currentUser.getId(), pageable).map(employeeMapper::toDto);
     }
@@ -76,7 +59,7 @@ public class EmployeeService {
         return employeeMapper.toDto(employee);
     }
 
-    @CacheEvict(cacheNames = "departments", allEntries = true)
+    @CacheEvict(cacheNames = "departments",allEntries = true)
     @Transactional
     public EmployeeDto create(CreateEmployeeRequest request) {
         String username = request.getUsername().trim();
@@ -93,15 +76,16 @@ public class EmployeeService {
             throw new DuplicateResourceException("Employee code already exists: " + employeeCode);
         }
 
-        Department dept = Optional.ofNullable(request.getDepartmentId())
-                .map(deptId -> departmentRepository.findById(deptId)
-                        .orElseThrow(() -> new ResourceNotFoundException("Department", "id", deptId)))
-                .orElse(null);
+        Department dept = null;
+        if (request.getDepartmentId() != null) {
+            dept = departmentRepository.findById(request.getDepartmentId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Department", "id", request.getDepartmentId()));
+        }
 
-        Employee manager = Optional.ofNullable(request.getManagerId())
-                .map(managerId -> employeeRepository.findById(managerId)
-                        .orElseThrow(() -> new ResourceNotFoundException("Manager", "id", managerId)))
-                .orElse(null);
+        EmploymentType employmentType = EmploymentType.FULL_TIME;
+        if (request.getEmploymentType() != null) {
+            employmentType = request.getEmploymentType();
+        }
 
         Employee e = Employee.builder()
                 .employeeCode(employeeCode)
@@ -112,13 +96,12 @@ public class EmployeeService {
                 .jobTitle(trimToNull(request.getJobTitle()))
                 .password(passwordEncoder.encode(request.getPassword()))
                 .role(Role.ROLE_EMPLOYEE)
-                .employmentType(request.getEmploymentType() != null ? request.getEmploymentType() : EmploymentType.FULL_TIME)
+                .employmentType(employmentType)
                 .employmentStatus(EmploymentStatus.ACTIVE)
                 .enabled(true)
                 .createdAt(Instant.now())
                 .hireDate(request.getHireDate())
                 .department(dept)
-                .manager(manager)
                 .build();
 
         Employee savedEmployee = employeeRepository.save(e);
@@ -173,25 +156,16 @@ public class EmployeeService {
             throw new DuplicateResourceException("Employee code already exists: " + employeeCode);
         }
 
-        Department dept = Optional.ofNullable(request.getDepartmentId())
-                .map(deptId -> departmentRepository.findById(deptId)
-                        .orElseThrow(() -> new ResourceNotFoundException("Department", "id", deptId)))
-                .orElse(null);
-
-        Employee manager = null;
-        if (request.getManagerId() != null) {
-            if (request.getManagerId().equals(id)) {
-                throw new IllegalArgumentException("Employee cannot be their own manager");
-            }
-            manager = employeeRepository.findById(request.getManagerId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Manager", "id", request.getManagerId()));
+        Department dept = null;
+        if (request.getDepartmentId() != null) {
+            dept = departmentRepository.findById(request.getDepartmentId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Department", "id", request.getDepartmentId()));
         }
 
         if (employeeCode != null) {
             e.setEmployeeCode(employeeCode);
         }
         e.setDepartment(dept);
-        e.setManager(manager);
         e.setName(request.getName().trim());
         e.setEmail(email);
         e.setPhone(trimToNull(request.getPhone()));
@@ -218,9 +192,17 @@ public class EmployeeService {
 
         if (newStatus == EmploymentStatus.TERMINATED) {
             e.setEnabled(false);
-            e.setTerminationDate(request.getTerminationDate() != null ? request.getTerminationDate() : LocalDate.now());
+            LocalDate terminationDate = LocalDate.now();
+            if (request.getTerminationDate() != null) {
+                terminationDate = request.getTerminationDate();
+            }
+            e.setTerminationDate(terminationDate);
         } else {
-            e.setEnabled(request.getEnabled() != null ? request.getEnabled() : true);
+            boolean enabled = true;
+            if (request.getEnabled() != null) {
+                enabled = request.getEnabled();
+            }
+            e.setEnabled(enabled);
             if (newStatus == EmploymentStatus.ACTIVE) {
                 e.setTerminationDate(null);
             }
@@ -290,12 +272,6 @@ public class EmployeeService {
         if (payslipRepository.existsByEmployeeId(id)) {
             throw new IllegalStateException("Cannot delete employee with payroll payslips");
         }
-        if (departmentRepository.existsByManagerId(id)) {
-            throw new IllegalStateException("Cannot delete employee assigned as department manager");
-        }
-        if (employeeRepository.existsByManagerId(id)) {
-            throw new IllegalStateException("Cannot delete employee assigned as manager of other employees");
-        }
         salaryStructureRepository.deleteByEmployeeId(id);
         leaveBalanceRepository.deleteByEmployeeId(id);
         refreshTokenRepository.deleteByEmployeeId(id);
@@ -304,7 +280,10 @@ public class EmployeeService {
 
     private String normalizeCode(String code) {
         String trimmed = trimToNull(code);
-        return trimmed == null ? null : trimmed.toUpperCase(Locale.ROOT);
+        if (trimmed == null) {
+            return null;
+        }
+        return trimmed.toUpperCase(Locale.ROOT);
     }
 
     private String trimToNull(String value) {
@@ -312,6 +291,9 @@ public class EmployeeService {
             return null;
         }
         String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        return trimmed;
     }
 }

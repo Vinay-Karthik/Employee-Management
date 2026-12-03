@@ -97,12 +97,7 @@ class Phase2AttendanceHolidaysIntegrationTest {
         refreshTokenRepository.deleteAll();
         attendanceRepository.deleteAll();
         holidayRepository.deleteAll();
-        departmentRepository.findAll().forEach(d -> {
-            d.setManager(null);
-            departmentRepository.save(d);
-        });
         employeeRepository.findAll().forEach(e -> {
-            e.setManager(null);
             e.setDepartment(null);
             employeeRepository.save(e);
         });
@@ -181,7 +176,7 @@ class Phase2AttendanceHolidaysIntegrationTest {
     }
 
     @Test
-    void searchFilteringManualEntryUpdateAndSecurityWork() throws Exception {
+    void attendanceListManualEntryUpdateAndSecurityWork() throws Exception {
         long engId = createDepartment("Engineering", "ENG");
         long hrId = createDepartment("HR", "HR");
 
@@ -256,29 +251,17 @@ class Phase2AttendanceHolidaysIntegrationTest {
                 .andExpect(jsonPath("$.overtimeMinutes").value(0))
                 .andExpect(jsonPath("$.notes").value("Corrected forgot to badge in"));
 
-        // Admin filters by departmentId, date range, and status
+        // Admin lists all attendance records; employee only sees own attendance record
         mockMvc.perform(get("/attendance")
-                        .param("departmentId", String.valueOf(hrId))
-                        .param("from", "2026-11-03")
-                        .param("to", "2026-11-03")
-                        .param("status", "PRESENT")
                         .header(AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(1))
-                .andExpect(jsonPath("$.content[0].employeeId").value(hrEmpId));
+                .andExpect(jsonPath("$.content.length()").value(2));
 
-        // Invalid range returns 400
         mockMvc.perform(get("/attendance")
-                        .param("from", "2026-11-10")
-                        .param("to", "2026-11-01")
-                        .header(AUTHORIZATION, "Bearer " + adminToken))
-                .andExpect(status().isBadRequest());
-
-        // Non-admin querying another employeeId gets 403
-        mockMvc.perform(get("/attendance")
-                        .param("employeeId", String.valueOf(hrEmpId))
                         .header(AUTHORIZATION, "Bearer " + devToken))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].employeeId").value(devId));
     }
 
     @Test
@@ -411,9 +394,12 @@ class Phase2AttendanceHolidaysIntegrationTest {
     }
 
     private long createEmployee(String username, String name, String email, String hireDate, Long departmentId) throws Exception {
-        Map<String, Object> payload = departmentId == null
-                ? Map.of("username", username, "name", name, "email", email, "password", "password123", "hireDate", hireDate)
-                : Map.of("username", username, "name", name, "email", email, "password", "password123", "hireDate", hireDate, "departmentId", departmentId);
+        Map<String, Object> payload;
+        if (departmentId == null) {
+            payload = Map.of("username", username, "name", name, "email", email, "password", "password123", "hireDate", hireDate);
+        } else {
+            payload = Map.of("username", username, "name", name, "email", email, "password", "password123", "hireDate", hireDate, "departmentId", departmentId);
+        }
 
         MvcResult result = mockMvc.perform(post("/employees")
                         .contentType(MediaType.APPLICATION_JSON)

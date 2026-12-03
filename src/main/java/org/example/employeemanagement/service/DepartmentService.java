@@ -1,12 +1,9 @@
 package org.example.employeemanagement.service;
 
 import lombok.AllArgsConstructor;
-import org.example.employeemanagement.dto.AssignManagerRequest;
 import org.example.employeemanagement.dto.DepartmentDto;
 import org.example.employeemanagement.dto.EmployeeDto;
 import org.example.employeemanagement.entity.Department;
-import org.example.employeemanagement.entity.Employee;
-import org.example.employeemanagement.entity.EmploymentStatus;
 import org.example.employeemanagement.exception.DuplicateResourceException;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.mapper.DepartmentMapper;
@@ -37,7 +34,7 @@ public class DepartmentService {
 
     @Transactional(readOnly = true)
     public Page<DepartmentDto> getAll(Pageable pageable) {
-        Page<Department> page = departmentRepository.findAllWithManager(pageable);
+        Page<Department> page = departmentRepository.findAll(pageable);
         List<Long> ids = page.getContent().stream().map(Department::getId).toList();
         Map<Long, Long> counts = new HashMap<>();
         if (!ids.isEmpty()) {
@@ -51,7 +48,7 @@ public class DepartmentService {
     @Transactional(readOnly = true)
     @Cacheable(cacheNames = "departments", key = "#id")
     public DepartmentDto getById(Long id) {
-        Department d = departmentRepository.findByIdWithManager(id)
+        Department d = departmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Department", "id", id));
         long count = employeeRepository.countByDepartmentId(id);
         return departmentMapper.toDto(d, count);
@@ -77,12 +74,17 @@ public class DepartmentService {
             throw new DuplicateResourceException("Department code already exists: " + code);
         }
 
+        boolean active = true;
+        if (dto.getActive() != null) {
+            active = dto.getActive();
+        }
+
         Department d = Department.builder()
                 .name(name)
                 .code(code)
                 .description(trimToNull(dto.getDescription()))
                 .costCenter(trimToNull(dto.getCostCenter()))
-                .active(dto.getActive() == null || dto.getActive())
+                .active(active)
                 .build();
         return departmentMapper.toDto(departmentRepository.save(d), 0L);
     }
@@ -90,7 +92,7 @@ public class DepartmentService {
     @CacheEvict(cacheNames = "departments", key = "#id")
     @Transactional
     public DepartmentDto update(Long id, DepartmentDto dto) {
-        Department d = departmentRepository.findByIdWithManager(id)
+        Department d = departmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Department", "id", id));
 
         String name = dto.getName().trim();
@@ -115,23 +117,6 @@ public class DepartmentService {
 
     @CacheEvict(cacheNames = "departments", key = "#id")
     @Transactional
-    public DepartmentDto assignManager(Long id, AssignManagerRequest request) {
-        Department d = departmentRepository.findByIdWithManager(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Department", "id", id));
-
-        Employee manager = employeeRepository.findByIdWithDetails(request.getManagerId())
-                .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", request.getManagerId()));
-
-        if (!manager.isEnabled() || manager.getEmploymentStatus() == EmploymentStatus.TERMINATED) {
-            throw new IllegalArgumentException("Department manager must be an active employee");
-        }
-
-        d.setManager(manager);
-        return departmentMapper.toDto(departmentRepository.save(d), employeeRepository.countByDepartmentId(id));
-    }
-
-    @CacheEvict(cacheNames = "departments", key = "#id")
-    @Transactional
     public void delete(Long id) {
         if (!departmentRepository.existsById(id)) {
             throw new ResourceNotFoundException("Department", "id", id);
@@ -147,6 +132,9 @@ public class DepartmentService {
             return null;
         }
         String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        return trimmed;
     }
 }

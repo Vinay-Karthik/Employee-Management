@@ -44,12 +44,10 @@ public class AdminService {
         Admin admin = adminRepository.findById(currentUser.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Admin", "id", currentUser.getId()));
 
-        String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
-        if (adminRepository.existsByEmailIgnoreCaseAndIdNot(email, admin.getId())
-                || employeeRepository.existsByEmailIgnoreCase(email)) {
+        String email = request.getEmail().trim().toLowerCase();
+        if (adminRepository.existsByEmailIgnoreCase(email) || employeeRepository.existsByEmailIgnoreCase(email)) {
             throw new DuplicateResourceException("Email is already registered: " + email);
         }
-
         admin.setName(request.getName().trim());
         admin.setEmail(email);
         return adminMapper.toDto(adminRepository.save(admin));

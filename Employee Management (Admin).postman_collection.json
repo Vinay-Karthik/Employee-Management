@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "a8e1c4cb-7299-4bcc-9619-23fe2cae454f",
     "name": "Employee Management (Admin)",
-    "description": "Postman collection (v2.1.0) for the Employee Management & Payroll Spring Boot API with JWT authentication, refresh/logout, Admins (separate from employees), Departments & Managers, Employees & Self-Service, Attendance & Holidays, Leave Management, Payroll & Payslips, and Actuator.",
+    "description": "Postman collection (v2.1.0) for the Employee Management & Payroll Spring Boot API with JWT authentication, refresh/logout, Admins (separate from employees), Departments, Employees & Self-Service, Attendance & Holidays, Leave Management, Payroll & Payslips, and Actuator.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "38723542"
   },
@@ -540,40 +540,6 @@
           "response": []
         },
         {
-          "name": "Assign Department Manager (ADMIN)",
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"managerId\": {{employeeId}}\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/departments/{{departmentId}}/manager",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "departments",
-                "{{departmentId}}",
-                "manager"
-              ]
-            },
-            "description": "Assigns an active employee as the manager of the specified department (ADMIN only)."
-          },
-          "response": []
-        },
-        {
           "name": "Delete Department (ADMIN)",
           "request": {
             "method": "DELETE",
@@ -642,7 +608,7 @@
                 "employees"
               ]
             },
-            "description": "Public endpoint to create an employee with login credentials (auto-generates employeeCode if omitted; departmentId and managerId are optional)."
+            "description": "Public endpoint to create an employee with login credentials (auto-generates employeeCode if omitted; departmentId is optional)."
           },
           "response": []
         },
@@ -694,21 +660,6 @@
               ],
               "query": [
                 {
-                  "key": "departmentId",
-                  "value": "{{departmentId}}",
-                  "disabled": true
-                },
-                {
-                  "key": "status",
-                  "value": "ACTIVE",
-                  "disabled": true
-                },
-                {
-                  "key": "keyword",
-                  "value": "john",
-                  "disabled": true
-                },
-                {
                   "key": "page",
                   "value": "0"
                 },
@@ -722,7 +673,7 @@
                 }
               ]
             },
-            "description": "Returns all employees (supports optional departmentId, status, and keyword filters for ROLE_ADMIN), or only the authenticated employee's own record for ROLE_EMPLOYEE."
+            "description": "Returns paginated employees for ROLE_ADMIN, or only the authenticated employee's own record for ROLE_EMPLOYEE."
           },
           "response": []
         },
@@ -894,7 +845,7 @@
                 "{{employeeId}}"
               ]
             },
-            "description": "Deletes an employee (requires no attendance records, leave requests, payslips, or manager assignments)."
+            "description": "Deletes an employee (requires no attendance records, leave requests, or payslips)."
           },
           "response": []
         }
@@ -1078,31 +1029,6 @@
               ],
               "query": [
                 {
-                  "key": "employeeId",
-                  "value": "{{employeeId}}",
-                  "disabled": true
-                },
-                {
-                  "key": "departmentId",
-                  "value": "{{departmentId}}",
-                  "disabled": true
-                },
-                {
-                  "key": "from",
-                  "value": "2026-11-01",
-                  "disabled": true
-                },
-                {
-                  "key": "to",
-                  "value": "2026-11-30",
-                  "disabled": true
-                },
-                {
-                  "key": "status",
-                  "value": "PRESENT",
-                  "disabled": true
-                },
-                {
                   "key": "page",
                   "value": "0"
                 },
@@ -1116,7 +1042,7 @@
                 }
               ]
             },
-            "description": "Returns filtered attendance records (supports employeeId, departmentId, from, to, status filters; scoped to own records for ROLE_EMPLOYEE)."
+            "description": "Returns paginated attendance records (all records for ROLE_ADMIN, or scoped to own records for ROLE_EMPLOYEE)."
           },
           "response": []
         },
@@ -1532,36 +1458,6 @@
               ],
               "query": [
                 {
-                  "key": "employeeId",
-                  "value": "{{employeeId}}",
-                  "disabled": true
-                },
-                {
-                  "key": "departmentId",
-                  "value": "{{departmentId}}",
-                  "disabled": true
-                },
-                {
-                  "key": "status",
-                  "value": "PENDING",
-                  "disabled": true
-                },
-                {
-                  "key": "leaveType",
-                  "value": "ANNUAL",
-                  "disabled": true
-                },
-                {
-                  "key": "from",
-                  "value": "2026-11-01",
-                  "disabled": true
-                },
-                {
-                  "key": "to",
-                  "value": "2026-11-30",
-                  "disabled": true
-                },
-                {
                   "key": "page",
                   "value": "0"
                 },
@@ -1575,7 +1471,7 @@
                 }
               ]
             },
-            "description": "Searches leave requests with optional filters (scoped to own requests for ROLE_EMPLOYEE)."
+            "description": "Returns paginated leave requests (all requests for ROLE_ADMIN, or scoped to own requests for ROLE_EMPLOYEE)."
           },
           "response": []
         },
@@ -1591,7 +1487,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"decisionNotes\": \"Approved by manager/admin\"\n}",
+              "raw": "{\n  \"decisionNotes\": \"Approved by admin\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1609,7 +1505,7 @@
                 "approve"
               ]
             },
-            "description": "Approves a PENDING leave request (ADMIN, reporting manager, or department manager; cannot self-approve). Syncs ON_LEAVE attendance and triggers email notification."
+            "description": "Approves a PENDING leave request (ADMIN only). Syncs ON_LEAVE attendance and triggers email notification."
           },
           "response": []
         },
@@ -1643,7 +1539,7 @@
                 "reject"
               ]
             },
-            "description": "Rejects a PENDING leave request (ADMIN, reporting manager, or department manager; cannot self-reject). Releases pending balance and triggers email notification."
+            "description": "Rejects a PENDING leave request (ADMIN only). Releases pending balance and triggers email notification."
           },
           "response": []
         },
@@ -1727,7 +1623,7 @@
           "response": []
         },
         {
-          "name": "Generate or Regenerate Payroll Run (ADMIN)",
+          "name": "Generate Employee Payroll (ADMIN)",
           "event": [
             {
               "listen": "test",
@@ -1735,7 +1631,7 @@
                 "exec": [
                   "if (pm.response.code === 201) {",
                   "  const response = pm.response.json();",
-                  "  pm.collectionVariables.set('payrollRunId', String(response.id));",
+                  "  pm.collectionVariables.set('payslipId', String(response.id));",
                   "}"
                 ],
                 "type": "text/javascript"
@@ -1760,72 +1656,22 @@
               }
             },
             "url": {
-              "raw": "{{baseUrl}}/payroll/runs",
+              "raw": "{{baseUrl}}/payroll/employees/{{employeeId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "payroll",
-                "runs"
+                "employees",
+                "{{employeeId}}"
               ]
             },
-            "description": "Generates (or regenerates if still DRAFT) a monthly payroll run with working-day proration, overtime, unpaid deductions, and flat percentage tax (ADMIN only)."
+            "description": "Generates (or recalculates) a monthly payslip for the specified employee with working-day proration, overtime, unpaid deductions, and flat percentage tax (ADMIN only)."
           },
           "response": []
         },
         {
-          "name": "Get All Payroll Runs (ADMIN)",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/payroll/runs?page=0&size=10&sort=generatedAt,desc",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "payroll",
-                "runs"
-              ],
-              "query": [
-                {
-                  "key": "page",
-                  "value": "0"
-                },
-                {
-                  "key": "size",
-                  "value": "10"
-                },
-                {
-                  "key": "sort",
-                  "value": "generatedAt,desc"
-                }
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Get Payroll Run by ID (ADMIN)",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/payroll/runs/{{payrollRunId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "payroll",
-                "runs",
-                "{{payrollRunId}}"
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Get Payslips in Payroll Run (ADMIN)",
+          "name": "Get Payslips by Employee ID",
           "event": [
             {
               "listen": "test",
@@ -1846,145 +1692,24 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/payroll/runs/{{payrollRunId}}/payslips?page=0&size=20&sort=id",
+              "raw": "{{baseUrl}}/payroll/employees/{{employeeId}}?year=2026&month=11&page=0&size=10&sort=id,desc",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "payroll",
-                "runs",
-                "{{payrollRunId}}",
-                "payslips"
+                "employees",
+                "{{employeeId}}"
               ],
               "query": [
                 {
-                  "key": "page",
-                  "value": "0"
+                  "key": "year",
+                  "value": "2026"
                 },
                 {
-                  "key": "size",
-                  "value": "20"
+                  "key": "month",
+                  "value": "11"
                 },
-                {
-                  "key": "sort",
-                  "value": "id"
-                }
-              ]
-            },
-            "description": "Lists payslips for a payroll run and stores the first payslipId."
-          },
-          "response": []
-        },
-        {
-          "name": "Add Payroll Adjustment (ADMIN)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"type\": \"BONUS\",\n  \"amount\": 350.00,\n  \"reason\": \"Q4 sprint delivery bonus\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/payroll/runs/{{payrollRunId}}/payslips/{{payslipId}}/adjustments",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "payroll",
-                "runs",
-                "{{payrollRunId}}",
-                "payslips",
-                "{{payslipId}}",
-                "adjustments"
-              ]
-            },
-            "description": "Adds a BONUS or DEDUCTION adjustment to a DRAFT payslip and recomputes tax/net totals (ADMIN only)."
-          },
-          "response": []
-        },
-        {
-          "name": "Finalize Payroll Run (ADMIN)",
-          "request": {
-            "method": "PATCH",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/payroll/runs/{{payrollRunId}}/finalize",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "payroll",
-                "runs",
-                "{{payrollRunId}}",
-                "finalize"
-              ]
-            },
-            "description": "Finalizes a DRAFT payroll run, locks adjustments/regeneration, and sends async payslip emails (ADMIN only)."
-          },
-          "response": []
-        },
-        {
-          "name": "Mark Payroll Run as Paid (ADMIN)",
-          "request": {
-            "method": "PATCH",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/payroll/runs/{{payrollRunId}}/mark-paid",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "payroll",
-                "runs",
-                "{{payrollRunId}}",
-                "mark-paid"
-              ]
-            },
-            "description": "Marks a FINALIZED payroll run as PAID (ADMIN only)."
-          },
-          "response": []
-        },
-        {
-          "name": "Get My Payslips",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "if (pm.response.code === 200) {",
-                  "  const response = pm.response.json();",
-                  "  if (response.content && response.content.length > 0) {",
-                  "    pm.collectionVariables.set('payslipId', String(response.content[0].id));",
-                  "  }",
-                  "}"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/payroll/my-payslips?page=0&size=10&sort=id,desc",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "payroll",
-                "my-payslips"
-              ],
-              "query": [
                 {
                   "key": "page",
                   "value": "0"
@@ -1999,27 +1724,56 @@
                 }
               ]
             },
-            "description": "Returns FINALIZED and PAID payslips for the authenticated employee (ROLE_EMPLOYEE only)."
+            "description": "Retrieves paginated payslips for a specific employee ID (ADMIN can view any employee; ROLE_EMPLOYEE can view only their own)."
           },
           "response": []
         },
         {
-          "name": "Get Payslip by ID",
+          "name": "Get All Payslips (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const response = pm.response.json();",
+                  "  if (response.content && response.content.length > 0) {",
+                  "    pm.collectionVariables.set('payslipId', String(response.content[0].id));",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/payroll/payslips/{{payslipId}}",
+              "raw": "{{baseUrl}}/payroll/payslips?page=0&size=20&sort=id,desc",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "payroll",
-                "payslips",
-                "{{payslipId}}"
+                "payslips"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                },
+                {
+                  "key": "sort",
+                  "value": "id,desc"
+                }
               ]
             },
-            "description": "Returns payslip details (ROLE_EMPLOYEE can view only their own FINALIZED or PAID payslips)."
+            "description": "Retrieves paginated payslips across all employees, with optional year and month query parameters (ADMIN only)."
           },
           "response": []
         }
@@ -2093,10 +1847,6 @@
     },
     {
       "key": "leaveRequestId",
-      "value": "1"
-    },
-    {
-      "key": "payrollRunId",
       "value": "1"
     },
     {

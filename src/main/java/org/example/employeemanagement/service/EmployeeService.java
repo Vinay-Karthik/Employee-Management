@@ -32,6 +32,8 @@ public class EmployeeService {
     private final EmployeeRepository employeeRepository;
     private final DepartmentRepository departmentRepository;
     private final AttendanceRepository attendanceRepository;
+    private final LeaveRequestRepository leaveRequestRepository;
+    private final LeaveBalanceRepository leaveBalanceRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
@@ -269,12 +271,16 @@ public class EmployeeService {
         if (attendanceRepository.existsByEmployeeId(id)) {
             throw new IllegalStateException("Cannot delete employee with attendance records");
         }
+        if (leaveRequestRepository.existsByEmployeeId(id) || leaveRequestRepository.existsByApproverId(id)) {
+            throw new IllegalStateException("Cannot delete employee with leave requests");
+        }
         if (departmentRepository.existsByManagerId(id)) {
             throw new IllegalStateException("Cannot delete employee assigned as department manager");
         }
         if (employeeRepository.existsByManagerId(id)) {
             throw new IllegalStateException("Cannot delete employee assigned as manager of other employees");
         }
+        leaveBalanceRepository.deleteByEmployeeId(id);
         refreshTokenRepository.deleteByEmployeeId(id);
         employeeRepository.deleteById(id);
     }

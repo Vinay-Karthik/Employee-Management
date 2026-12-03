@@ -16,6 +16,7 @@ import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.AttendanceSpecifications;
 import org.example.employeemanagement.repository.EmployeeRepository;
 import org.example.employeemanagement.repository.HolidayRepository;
+import org.example.employeemanagement.repository.LeaveRequestRepository;
 import org.example.employeemanagement.security.EmployeeUserDetails;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -41,6 +42,7 @@ public class AttendanceService {
    private final AttendanceRepository attendanceRepository;
    private final EmployeeRepository employeeRepository;
    private final HolidayRepository holidayRepository;
+   private final LeaveRequestRepository leaveRequestRepository;
    private final AttendanceMapper attendanceMapper;
    private final AttendanceProperties attendanceProperties;
 
@@ -299,10 +301,11 @@ public class AttendanceService {
       }
 
       Set<Long> recordedEmployeeIds = attendanceRepository.findEmployeeIdsByDate(date);
+      Set<Long> approvedLeaveEmployeeIds = leaveRequestRepository.findEmployeeIdsWithStatusOnDate(LeaveStatus.APPROVED, date);
 
       List<Attendance> toSave = new ArrayList<>();
       for (Employee emp : activeEmployees) {
-         if (!recordedEmployeeIds.contains(emp.getId())) {
+         if (!recordedEmployeeIds.contains(emp.getId()) && !approvedLeaveEmployeeIds.contains(emp.getId())) {
             toSave.add(Attendance.builder()
                     .employee(emp)
                     .date(date)

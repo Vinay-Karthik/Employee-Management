@@ -1,6 +1,7 @@
 package org.example.employeemanagement.repository;
 
 import org.example.employeemanagement.entity.Attendance;
+import org.example.employeemanagement.entity.AttendanceStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -36,6 +37,8 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long>, J
    Optional<Attendance> findByIdWithDetails(@Param("id") Long id);
 
    List<Attendance> findByEmployeeIdAndDateBetween(Long employeeId, LocalDate from, LocalDate to);
+
+   List<Attendance> findByEmployeeIdAndDateBetweenAndStatus(Long employeeId, LocalDate from, LocalDate to, AttendanceStatus status);
 
    @Query("SELECT a.employee.id FROM Attendance a WHERE a.date = :date")
    Set<Long> findEmployeeIdsByDate(@Param("date") LocalDate date);

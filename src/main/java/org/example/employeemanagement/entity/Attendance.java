@@ -43,6 +43,18 @@ public class Attendance {
    @Column(name = "status", nullable = false, length = 20)
    private AttendanceStatus status;
 
+   @Column(name = "work_minutes")
+   private Integer workMinutes;
+
+   @Column(name = "overtime_minutes")
+   private Integer overtimeMinutes;
+
+   @Column(name = "notes", length = 255)
+   private String notes;
+
+   @Column(name = "marked_by", length = 50)
+   private String markedBy;
+
    @Override
    public boolean equals(Object o) {
       if (this == o) return true;

@@ -1,6 +1,7 @@
 package org.example.employeemanagement.repository;
 
 import org.example.employeemanagement.entity.Employee;
+import org.example.employeemanagement.entity.EmploymentStatus;
 import org.example.employeemanagement.entity.Role;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
@@ -11,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +37,10 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSp
             value = "SELECT e FROM Employee e LEFT JOIN FETCH e.department LEFT JOIN FETCH e.manager WHERE e.department.id = :departmentId",
             countQuery = "SELECT COUNT(e) FROM Employee e WHERE e.department.id = :departmentId")
     Page<Employee> findByDepartmentIdWithDetails(@Param("departmentId") Long departmentId, Pageable pageable);
+
+    @Query("SELECT e FROM Employee e WHERE e.enabled = true AND e.employmentStatus = :status "
+            + "AND e.hireDate <= :date AND (e.terminationDate IS NULL OR e.terminationDate >= :date)")
+    List<Employee> findActiveEmployeesOnDate(@Param("status") EmploymentStatus status, @Param("date") LocalDate date);
 
     @Cacheable(cacheNames = "users", key = "#username", unless = "#result == null")
     Optional<Employee> findByUsername(String username);

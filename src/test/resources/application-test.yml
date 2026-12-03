@@ -23,6 +23,12 @@ security:
     refresh-cleanup-cron: "-"
     issuer: employee-management-test
 
+attendance:
+  late-threshold: "09:00:00"
+  standard-work-minutes: 480
+  half-day-threshold-minutes: 240
+  absent-mark-cron: "-"
+
 rate:
   limit:
     capacity: 100

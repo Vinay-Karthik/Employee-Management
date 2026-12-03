@@ -15,6 +15,7 @@ public interface AttendanceMapper {
 
     @Mapping(target = "attendance_id", source = "id")
     @Mapping(target = "employeeId", source = "employee.id")
+    @Mapping(target = "employeeCode", source = "employee.employeeCode")
     @Mapping(target = "employeeName", source = "employee.name")
     @Mapping(target = "employeeEmail", source = "employee.email")
     @Mapping(target = "departmentId", source = "employee.department.id")

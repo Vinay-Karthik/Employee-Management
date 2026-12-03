@@ -1,10 +1,16 @@
 package org.example.employeemanagement.controller;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
 import org.example.employeemanagement.dto.AttendanceDto;
+import org.example.employeemanagement.dto.AttendanceSummaryDto;
 import org.example.employeemanagement.dto.CheckInRequest;
 import org.example.employeemanagement.dto.CheckOutRequest;
+import org.example.employeemanagement.dto.ManualAttendanceRequest;
+import org.example.employeemanagement.dto.UpdateAttendanceRequest;
+import org.example.employeemanagement.entity.AttendanceStatus;
 import org.example.employeemanagement.security.EmployeeUserDetails;
 import org.example.employeemanagement.service.AttendanceService;
 import org.springframework.data.domain.Page;
@@ -15,6 +21,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/attendance")
@@ -41,11 +49,34 @@ public class AttendanceController {
       return ResponseEntity.ok(attendanceService.checkOut(request, currentUser));
    }
 
+   @PostMapping("/manual")
+   @PreAuthorize("hasRole('ADMIN')")
+   public ResponseEntity<AttendanceDto> createManual(
+           @Valid @RequestBody ManualAttendanceRequest request,
+           @AuthenticationPrincipal EmployeeUserDetails currentUser) {
+      return ResponseEntity.status(HttpStatus.CREATED)
+              .body(attendanceService.createManual(request, currentUser));
+   }
+
+   @PutMapping("/{id}")
+   @PreAuthorize("hasRole('ADMIN')")
+   public ResponseEntity<AttendanceDto> update(
+           @PathVariable @Positive Long id,
+           @Valid @RequestBody UpdateAttendanceRequest request,
+           @AuthenticationPrincipal EmployeeUserDetails currentUser) {
+      return ResponseEntity.ok(attendanceService.update(id, request, currentUser));
+   }
+
    @GetMapping
    public ResponseEntity<Page<AttendanceDto>> getAll(
+           @RequestParam(required = false) @Positive Long employeeId,
+           @RequestParam(required = false) @Positive Long departmentId,
+           @RequestParam(required = false) LocalDate from,
+           @RequestParam(required = false) LocalDate to,
+           @RequestParam(required = false) AttendanceStatus status,
            @PageableDefault(page = 0, size = 10, sort = "date") Pageable pageable,
            @AuthenticationPrincipal EmployeeUserDetails currentUser) {
-      return ResponseEntity.ok(attendanceService.getAll(pageable, currentUser));
+      return ResponseEntity.ok(attendanceService.getAll(employeeId, departmentId, from, to, status, pageable, currentUser));
    }
 
    @GetMapping("/employee/{employeeId}")
@@ -54,6 +85,15 @@ public class AttendanceController {
            @PageableDefault(page = 0, size = 10, sort = "date") Pageable pageable,
            @AuthenticationPrincipal EmployeeUserDetails currentUser) {
       return ResponseEntity.ok(attendanceService.getByEmployee(employeeId, pageable, currentUser));
+   }
+
+   @GetMapping("/employee/{employeeId}/summary")
+   public ResponseEntity<AttendanceSummaryDto> getSummary(
+           @PathVariable @Positive Long employeeId,
+           @RequestParam(required = false) @Min(2000) @Max(2100) Integer year,
+           @RequestParam(required = false) @Min(1) @Max(12) Integer month,
+           @AuthenticationPrincipal EmployeeUserDetails currentUser) {
+      return ResponseEntity.ok(attendanceService.getSummary(employeeId, year, month, currentUser));
    }
 
    @GetMapping("/{id}")

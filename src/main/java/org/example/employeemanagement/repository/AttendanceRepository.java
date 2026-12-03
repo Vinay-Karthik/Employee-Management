@@ -4,15 +4,18 @@ import org.example.employeemanagement.entity.Attendance;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
-public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
+public interface AttendanceRepository extends JpaRepository<Attendance, Long>, JpaSpecificationExecutor<Attendance> {
 
    Optional<Attendance> findByEmployeeIdAndDate(Long employeeId, LocalDate date);
 
@@ -31,6 +34,11 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
 
    @Query("SELECT a FROM Attendance a LEFT JOIN FETCH a.employee e LEFT JOIN FETCH e.department WHERE a.id = :id")
    Optional<Attendance> findByIdWithDetails(@Param("id") Long id);
+
+   List<Attendance> findByEmployeeIdAndDateBetween(Long employeeId, LocalDate from, LocalDate to);
+
+   @Query("SELECT a.employee.id FROM Attendance a WHERE a.date = :date")
+   Set<Long> findEmployeeIdsByDate(@Param("date") LocalDate date);
 
    boolean existsByEmployeeId(Long employeeId);
 }

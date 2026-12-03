@@ -129,7 +129,9 @@ public class EmployeeService {
         eventPublisher.publishEvent(
                 new EmployeeCreatedEvent(
                         savedEmployee.getId(),
-                        savedEmployee.getUsername()));
+                        savedEmployee.getUsername(),
+                        savedEmployee.getName(),
+                        savedEmployee.getEmail()));
 
         return employeeMapper.toDto(savedEmployee);
     }

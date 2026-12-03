@@ -3,10 +3,12 @@ package org.example.employeemanagement.service;
 import lombok.RequiredArgsConstructor;
 import org.example.employeemanagement.dto.*;
 import org.example.employeemanagement.entity.*;
+import org.example.employeemanagement.event.LeaveDecisionEvent;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.mapper.LeaveMapper;
 import org.example.employeemanagement.repository.*;
 import org.example.employeemanagement.security.EmployeeUserDetails;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -34,6 +36,7 @@ public class LeaveService {
     private final EmployeeRepository employeeRepository;
     private final HolidayRepository holidayRepository;
     private final AttendanceRepository attendanceRepository;
+    private final ApplicationEventPublisher eventPublisher;
     private final LeaveMapper leaveMapper;
 
     @Transactional(readOnly = true)
@@ -166,6 +169,7 @@ public class LeaveService {
         LeaveRequest saved = leaveRequestRepository.save(leaveRequest);
         if (initialStatus == LeaveStatus.APPROVED) {
             syncApprovedLeaveToAttendance(saved, workingDates);
+            publishDecisionEvent(saved, "System");
         }
         return leaveMapper.toRequestDto(saved);
     }
@@ -201,6 +205,7 @@ public class LeaveService {
 
         LeaveRequest saved = leaveRequestRepository.save(leaveRequest);
         syncApprovedLeaveToAttendance(saved, getWorkingDates(saved.getStartDate(), saved.getEndDate()));
+        publishDecisionEvent(saved, approver.getName());
         return leaveMapper.toRequestDto(saved);
     }
 
@@ -233,6 +238,7 @@ public class LeaveService {
         leaveRequest.setDecidedAt(Instant.now());
 
         LeaveRequest saved = leaveRequestRepository.save(leaveRequest);
+        publishDecisionEvent(saved, approver.getName());
         return leaveMapper.toRequestDto(saved);
     }
 
@@ -299,6 +305,22 @@ public class LeaveService {
                 .map(leaveMapper::toRequestDto);
     }
 
+    private void publishDecisionEvent(LeaveRequest leaveRequest, String approverName) {
+        Employee emp = leaveRequest.getEmployee();
+        eventPublisher.publishEvent(LeaveDecisionEvent.builder()
+                .leaveRequestId(leaveRequest.getId())
+                .employeeId(emp.getId())
+                .employeeName(emp.getName())
+                .employeeEmail(emp.getEmail())
+                .leaveType(leaveRequest.getLeaveType())
+                .startDate(leaveRequest.getStartDate())
+                .endDate(leaveRequest.getEndDate())
+                .totalDays(leaveRequest.getTotalDays())
+                .status(leaveRequest.getStatus())
+                .approverName(approverName)
+                .decisionNotes(leaveRequest.getDecisionNotes())
+                .build());
+    }
 
     private LeaveBalance getOrCreateBalance(Employee employee, LeaveType leaveType, int year, LeavePolicy policy) {
         return leaveBalanceRepository.findByEmployeeIdAndLeaveTypeAndLeaveYear(employee.getId(), leaveType, year)

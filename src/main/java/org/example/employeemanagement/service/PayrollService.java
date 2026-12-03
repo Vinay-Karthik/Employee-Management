@@ -3,10 +3,12 @@ package org.example.employeemanagement.service;
 import lombok.RequiredArgsConstructor;
 import org.example.employeemanagement.dto.*;
 import org.example.employeemanagement.entity.*;
+import org.example.employeemanagement.event.PayrollFinalizedEvent;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.mapper.PayrollMapper;
 import org.example.employeemanagement.repository.*;
 import org.example.employeemanagement.security.EmployeeUserDetails;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -34,6 +36,7 @@ public class PayrollService {
     private final AttendanceRepository attendanceRepository;
     private final LeaveRequestRepository leaveRequestRepository;
     private final LeavePolicyRepository leavePolicyRepository;
+    private final ApplicationEventPublisher eventPublisher;
     private final PayrollCalculator payrollCalculator;
     private final PayrollMapper payrollMapper;
 
@@ -245,6 +248,28 @@ public class PayrollService {
         run.setStatus(PayrollRunStatus.FINALIZED);
         run.setFinalizedAt(Instant.now());
         PayrollRun saved = payrollRunRepository.save(run);
+
+        List<PayrollFinalizedEvent.PayslipNotificationItem> items = payslipRepository
+                .findByPayrollRunIdWithDetails(runId, Pageable.unpaged())
+                .getContent()
+                .stream()
+                .map(p -> PayrollFinalizedEvent.PayslipNotificationItem.builder()
+                        .payslipId(p.getId())
+                        .employeeId(p.getEmployee().getId())
+                        .employeeName(p.getEmployee().getName())
+                        .employeeEmail(p.getEmployee().getEmail())
+                        .grossPay(p.getGrossPay())
+                        .totalDeductions(p.getTotalDeductions())
+                        .netPay(p.getNetPay())
+                        .build())
+                .toList();
+
+        eventPublisher.publishEvent(PayrollFinalizedEvent.builder()
+                .payrollRunId(saved.getId())
+                .year(saved.getPayYear())
+                .month(saved.getPayMonth())
+                .items(items)
+                .build());
 
         return payrollMapper.toPayrollRunDto(saved);
     }

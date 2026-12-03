@@ -36,6 +36,11 @@ attendance:
   half-day-threshold-minutes: ${ATTENDANCE_HALF_DAY_THRESHOLD_MINUTES:240}
   absent-mark-cron: ${ATTENDANCE_ABSENT_MARK_CRON:0 5 23 * * MON-FRI}
 
+app:
+  notifications:
+    enabled: ${NOTIFICATIONS_ENABLED:false}
+    from: ${NOTIFICATIONS_FROM:no-reply@employeemanagement.local}
+
 server:
   port: 8080
   servlet:

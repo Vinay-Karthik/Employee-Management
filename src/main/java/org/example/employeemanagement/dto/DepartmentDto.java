@@ -20,4 +20,18 @@ public class DepartmentDto {
    @NotBlank(message = "Department code is required")
    @Size(max = 10, message = "Department code must be at most 10 characters")
    private String code;
+
+   @Size(max = 255, message = "Description must be at most 255 characters")
+   private String description;
+
+   @Size(max = 30, message = "Cost center must be at most 30 characters")
+   private String costCenter;
+
+   private Boolean active;
+
+   private Long managerId;
+
+   private String managerName;
+
+   private Long employeeCount;
 }

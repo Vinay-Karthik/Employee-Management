@@ -1,23 +1,16 @@
 package org.example.employeemanagement.service;
 
 import lombok.AllArgsConstructor;
-import org.example.employeemanagement.dto.AssignDepartmentRequest;
-import org.example.employeemanagement.dto.CreateEmployeeRequest;
-import org.example.employeemanagement.dto.EmployeeDto;
-import org.example.employeemanagement.dto.UpdateEmployeeRequest;
-import org.example.employeemanagement.entity.Department;
-import org.example.employeemanagement.entity.Employee;
-import org.example.employeemanagement.entity.Role;
+import org.example.employeemanagement.dto.*;
+import org.example.employeemanagement.entity.*;
 import org.example.employeemanagement.event.EmployeeCreatedEvent;
 import org.example.employeemanagement.exception.DuplicateResourceException;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.mapper.EmployeeMapper;
-import org.example.employeemanagement.repository.AttendanceRepository;
-import org.example.employeemanagement.repository.DepartmentRepository;
-import org.example.employeemanagement.repository.EmployeeRepository;
-import org.example.employeemanagement.repository.RefreshTokenRepository;
+import org.example.employeemanagement.repository.*;
 import org.example.employeemanagement.security.EmployeeUserDetails;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -27,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -45,8 +39,24 @@ public class EmployeeService {
 
     @Transactional(readOnly = true)
     public Page<EmployeeDto> getAll(Pageable pageable, EmployeeUserDetails currentUser) {
+        return getAll(null, null, null, pageable, currentUser);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<EmployeeDto> getAll(
+            Long departmentId,
+            EmploymentStatus status,
+            String keyword,
+            Pageable pageable,
+            EmployeeUserDetails currentUser) {
         if (currentUser.getRole() == Role.ROLE_ADMIN) {
-            return employeeRepository.findAllWithDetails(pageable).map(employeeMapper::toDto);
+            if (departmentId == null && status == null && (keyword == null || keyword.isBlank())) {
+                return employeeRepository.findAllWithDetails(pageable).map(employeeMapper::toDto);
+            }
+            return employeeRepository.findAll(
+                            EmployeeSpecifications.withFilters(departmentId, status, keyword),
+                            pageable)
+                    .map(employeeMapper::toDto);
         }
         return employeeRepository.findByIdWithDetails(currentUser.getId(), pageable).map(employeeMapper::toDto);
     }
@@ -61,10 +71,12 @@ public class EmployeeService {
         return employeeMapper.toDto(employee);
     }
 
+    @CacheEvict(cacheNames = "departments", allEntries = true)
     @Transactional
     public EmployeeDto create(CreateEmployeeRequest request) {
         String username = request.getUsername().trim();
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
+        String employeeCode = normalizeCode(request.getEmployeeCode());
 
         if (employeeRepository.existsByUsername(username)) {
             throw new DuplicateResourceException("Username is already taken");
@@ -72,25 +84,43 @@ public class EmployeeService {
         if (employeeRepository.existsByEmailIgnoreCase(email)) {
             throw new DuplicateResourceException("Employee email already exists: " + email);
         }
+        if (employeeCode != null && employeeRepository.existsByEmployeeCodeIgnoreCase(employeeCode)) {
+            throw new DuplicateResourceException("Employee code already exists: " + employeeCode);
+        }
 
         Department dept = Optional.ofNullable(request.getDepartmentId())
                 .map(deptId -> departmentRepository.findById(deptId)
                         .orElseThrow(() -> new ResourceNotFoundException("Department", "id", deptId)))
                 .orElse(null);
 
+        Employee manager = Optional.ofNullable(request.getManagerId())
+                .map(managerId -> employeeRepository.findById(managerId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Manager", "id", managerId)))
+                .orElse(null);
+
         Employee e = Employee.builder()
+                .employeeCode(employeeCode)
                 .username(username)
                 .name(request.getName().trim())
                 .email(email)
+                .phone(trimToNull(request.getPhone()))
+                .jobTitle(trimToNull(request.getJobTitle()))
                 .password(passwordEncoder.encode(request.getPassword()))
                 .role(Role.ROLE_EMPLOYEE)
+                .employmentType(request.getEmploymentType() != null ? request.getEmploymentType() : EmploymentType.FULL_TIME)
+                .employmentStatus(EmploymentStatus.ACTIVE)
                 .enabled(true)
                 .createdAt(Instant.now())
                 .hireDate(request.getHireDate())
                 .department(dept)
+                .manager(manager)
                 .build();
 
         Employee savedEmployee = employeeRepository.save(e);
+        if (savedEmployee.getEmployeeCode() == null) {
+            savedEmployee.setEmployeeCode(String.format("EMP-%05d", savedEmployee.getId()));
+            savedEmployee = employeeRepository.save(savedEmployee);
+        }
 
         eventPublisher.publishEvent(
                 new EmployeeCreatedEvent(
@@ -100,7 +130,10 @@ public class EmployeeService {
         return employeeMapper.toDto(savedEmployee);
     }
 
-    @CacheEvict(cacheNames = "users", key = "#result.username")
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "users", key = "#result.username"),
+            @CacheEvict(cacheNames = "departments", allEntries = true)
+    })
     @Transactional
     public EmployeeDto assignDepartment(AssignDepartmentRequest request) {
         Employee employee = employeeRepository.findByIdWithDetails(request.getEmployeeId())
@@ -113,7 +146,10 @@ public class EmployeeService {
         return employeeMapper.toDto(employeeRepository.save(employee));
     }
 
-    @CacheEvict(cacheNames = "users", key = "#result.username")
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "users", key = "#result.username"),
+            @CacheEvict(cacheNames = "departments", allEntries = true)
+    })
     @Transactional
     public EmployeeDto update(Long id, UpdateEmployeeRequest request) {
         Employee e = employeeRepository.findByIdWithDetails(id)
@@ -124,18 +160,107 @@ public class EmployeeService {
             throw new DuplicateResourceException("Employee email already exists: " + email);
         }
 
-        Department dept = departmentRepository.findById(request.getDepartmentId())
-                .orElseThrow(() -> new ResourceNotFoundException("Department", "id", request.getDepartmentId()));
+        String employeeCode = normalizeCode(request.getEmployeeCode());
+        if (employeeCode != null && employeeRepository.existsByEmployeeCodeIgnoreCaseAndIdNot(employeeCode, id)) {
+            throw new DuplicateResourceException("Employee code already exists: " + employeeCode);
+        }
 
+        Department dept = Optional.ofNullable(request.getDepartmentId())
+                .map(deptId -> departmentRepository.findById(deptId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Department", "id", deptId)))
+                .orElse(null);
+
+        Employee manager = null;
+        if (request.getManagerId() != null) {
+            if (request.getManagerId().equals(id)) {
+                throw new IllegalArgumentException("Employee cannot be their own manager");
+            }
+            manager = employeeRepository.findById(request.getManagerId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Manager", "id", request.getManagerId()));
+        }
+
+        if (employeeCode != null) {
+            e.setEmployeeCode(employeeCode);
+        }
         e.setDepartment(dept);
+        e.setManager(manager);
         e.setName(request.getName().trim());
         e.setEmail(email);
+        e.setPhone(trimToNull(request.getPhone()));
+        e.setJobTitle(trimToNull(request.getJobTitle()));
         e.setHireDate(request.getHireDate());
+        if (request.getEmploymentType() != null) {
+            e.setEmploymentType(request.getEmploymentType());
+        }
 
         return employeeMapper.toDto(employeeRepository.save(e));
     }
 
-    @CacheEvict(cacheNames = "users", allEntries = true)
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "users", key = "#result.username"),
+            @CacheEvict(cacheNames = "departments", allEntries = true)
+    })
+    @Transactional
+    public EmployeeDto updateStatus(Long id, UpdateEmployeeStatusRequest request) {
+        Employee e = employeeRepository.findByIdWithDetails(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", id));
+
+        EmploymentStatus newStatus = request.getEmploymentStatus();
+        e.setEmploymentStatus(newStatus);
+
+        if (newStatus == EmploymentStatus.TERMINATED) {
+            e.setEnabled(false);
+            e.setTerminationDate(request.getTerminationDate() != null ? request.getTerminationDate() : LocalDate.now());
+        } else {
+            e.setEnabled(request.getEnabled() != null ? request.getEnabled() : true);
+            if (newStatus == EmploymentStatus.ACTIVE) {
+                e.setTerminationDate(null);
+            }
+        }
+
+        Employee saved = employeeRepository.save(e);
+        if (!saved.isEnabled()) {
+            refreshTokenRepository.deleteByEmployeeId(id);
+        }
+        return employeeMapper.toDto(saved);
+    }
+
+    @CacheEvict(cacheNames = "users", key = "#result.username")
+    @Transactional
+    public EmployeeDto updateMyProfile(UpdateProfileRequest request, EmployeeUserDetails currentUser) {
+        Employee e = employeeRepository.findByIdWithDetails(currentUser.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", currentUser.getId()));
+
+        String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
+        if (employeeRepository.existsByEmailIgnoreCaseAndIdNot(email, e.getId())) {
+            throw new DuplicateResourceException("Employee email already exists: " + email);
+        }
+
+        e.setName(request.getName().trim());
+        e.setEmail(email);
+        e.setPhone(trimToNull(request.getPhone()));
+        return employeeMapper.toDto(employeeRepository.save(e));
+    }
+
+    @CacheEvict(cacheNames = "users", key = "#currentUser.username")
+    @Transactional
+    public void changeMyPassword(ChangePasswordRequest request, EmployeeUserDetails currentUser) {
+        Employee e = employeeRepository.findByIdWithDetails(currentUser.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", currentUser.getId()));
+
+        if (!passwordEncoder.matches(request.getCurrentPassword(), e.getPassword())) {
+            throw new IllegalArgumentException("Current password is incorrect");
+        }
+
+        e.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        employeeRepository.save(e);
+        refreshTokenRepository.deleteByEmployeeId(e.getId());
+    }
+
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "users", allEntries = true),
+            @CacheEvict(cacheNames = "departments", allEntries = true)
+    })
     @Transactional
     public void delete(Long id) {
         if (!employeeRepository.existsById(id)) {
@@ -144,7 +269,26 @@ public class EmployeeService {
         if (attendanceRepository.existsByEmployeeId(id)) {
             throw new IllegalStateException("Cannot delete employee with attendance records");
         }
+        if (departmentRepository.existsByManagerId(id)) {
+            throw new IllegalStateException("Cannot delete employee assigned as department manager");
+        }
+        if (employeeRepository.existsByManagerId(id)) {
+            throw new IllegalStateException("Cannot delete employee assigned as manager of other employees");
+        }
         refreshTokenRepository.deleteByEmployeeId(id);
         employeeRepository.deleteById(id);
+    }
+
+    private String normalizeCode(String code) {
+        String trimmed = trimToNull(code);
+        return trimmed == null ? null : trimmed.toUpperCase(Locale.ROOT);
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

@@ -1,11 +1,16 @@
 package org.example.employeemanagement.service;
 
 import lombok.AllArgsConstructor;
+import org.example.employeemanagement.dto.AssignManagerRequest;
 import org.example.employeemanagement.dto.DepartmentDto;
+import org.example.employeemanagement.dto.EmployeeDto;
 import org.example.employeemanagement.entity.Department;
+import org.example.employeemanagement.entity.Employee;
+import org.example.employeemanagement.entity.EmploymentStatus;
 import org.example.employeemanagement.exception.DuplicateResourceException;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.mapper.DepartmentMapper;
+import org.example.employeemanagement.mapper.EmployeeMapper;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
 import org.springframework.cache.annotation.CacheEvict;
@@ -15,7 +20,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 @Service
 @Transactional
@@ -25,18 +33,36 @@ public class DepartmentService {
     private final DepartmentRepository departmentRepository;
     private final EmployeeRepository employeeRepository;
     private final DepartmentMapper departmentMapper;
+    private final EmployeeMapper employeeMapper;
 
     @Transactional(readOnly = true)
     public Page<DepartmentDto> getAll(Pageable pageable) {
-        return departmentRepository.findAll(pageable).map(departmentMapper::toDto);
+        Page<Department> page = departmentRepository.findAllWithManager(pageable);
+        List<Long> ids = page.getContent().stream().map(Department::getId).toList();
+        Map<Long, Long> counts = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (Object[] row : employeeRepository.countByDepartmentIds(ids)) {
+                counts.put((Long) row[0], (Long) row[1]);
+            }
+        }
+        return page.map(d -> departmentMapper.toDto(d, counts.getOrDefault(d.getId(), 0L)));
     }
 
     @Transactional(readOnly = true)
     @Cacheable(cacheNames = "departments", key = "#id")
     public DepartmentDto getById(Long id) {
-        return departmentRepository.findById(id)
-                .map(departmentMapper::toDto)
+        Department d = departmentRepository.findByIdWithManager(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Department", "id", id));
+        long count = employeeRepository.countByDepartmentId(id);
+        return departmentMapper.toDto(d, count);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<EmployeeDto> getEmployees(Long id, Pageable pageable) {
+        if (!departmentRepository.existsById(id)) {
+            throw new ResourceNotFoundException("Department", "id", id);
+        }
+        return employeeRepository.findByDepartmentIdWithDetails(id, pageable).map(employeeMapper::toDto);
     }
 
     @Transactional
@@ -54,14 +80,17 @@ public class DepartmentService {
         Department d = Department.builder()
                 .name(name)
                 .code(code)
+                .description(trimToNull(dto.getDescription()))
+                .costCenter(trimToNull(dto.getCostCenter()))
+                .active(dto.getActive() == null || dto.getActive())
                 .build();
-        return departmentMapper.toDto(departmentRepository.save(d));
+        return departmentMapper.toDto(departmentRepository.save(d), 0L);
     }
 
     @CacheEvict(cacheNames = "departments", key = "#id")
     @Transactional
     public DepartmentDto update(Long id, DepartmentDto dto) {
-        Department d = departmentRepository.findById(id)
+        Department d = departmentRepository.findByIdWithManager(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Department", "id", id));
 
         String name = dto.getName().trim();
@@ -76,7 +105,29 @@ public class DepartmentService {
 
         d.setName(name);
         d.setCode(code);
-        return departmentMapper.toDto(departmentRepository.save(d));
+        d.setDescription(trimToNull(dto.getDescription()));
+        d.setCostCenter(trimToNull(dto.getCostCenter()));
+        if (dto.getActive() != null) {
+            d.setActive(dto.getActive());
+        }
+        return departmentMapper.toDto(departmentRepository.save(d), employeeRepository.countByDepartmentId(id));
+    }
+
+    @CacheEvict(cacheNames = "departments", key = "#id")
+    @Transactional
+    public DepartmentDto assignManager(Long id, AssignManagerRequest request) {
+        Department d = departmentRepository.findByIdWithManager(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Department", "id", id));
+
+        Employee manager = employeeRepository.findByIdWithDetails(request.getManagerId())
+                .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", request.getManagerId()));
+
+        if (!manager.isEnabled() || manager.getEmploymentStatus() == EmploymentStatus.TERMINATED) {
+            throw new IllegalArgumentException("Department manager must be an active employee");
+        }
+
+        d.setManager(manager);
+        return departmentMapper.toDto(departmentRepository.save(d), employeeRepository.countByDepartmentId(id));
     }
 
     @CacheEvict(cacheNames = "departments", key = "#id")
@@ -89,5 +140,13 @@ public class DepartmentService {
             throw new IllegalStateException("Cannot delete department with assigned employees");
         }
         departmentRepository.deleteById(id);
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

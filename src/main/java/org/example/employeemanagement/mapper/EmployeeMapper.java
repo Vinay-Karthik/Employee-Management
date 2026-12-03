@@ -17,5 +17,7 @@ public interface EmployeeMapper {
     @Mapping(target = "departmentId", source = "department.id")
     @Mapping(target = "departmentName", source = "department.name")
     @Mapping(target = "departmentCode", source = "department.code")
+    @Mapping(target = "managerId", source = "manager.id")
+    @Mapping(target = "managerName", source = "manager.name")
     EmployeeDto toDto(Employee employee);
 }

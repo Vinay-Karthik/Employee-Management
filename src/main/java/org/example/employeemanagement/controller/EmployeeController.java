@@ -3,10 +3,8 @@ package org.example.employeemanagement.controller;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
-import org.example.employeemanagement.dto.AssignDepartmentRequest;
-import org.example.employeemanagement.dto.CreateEmployeeRequest;
-import org.example.employeemanagement.dto.EmployeeDto;
-import org.example.employeemanagement.dto.UpdateEmployeeRequest;
+import org.example.employeemanagement.dto.*;
+import org.example.employeemanagement.entity.EmploymentStatus;
 import org.example.employeemanagement.security.EmployeeUserDetails;
 import org.example.employeemanagement.service.EmployeeService;
 import org.springframework.data.domain.Page;
@@ -17,6 +15,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/employees")
@@ -32,9 +32,12 @@ public class EmployeeController {
 
    @GetMapping
    public ResponseEntity<Page<EmployeeDto>> getAll(
+           @RequestParam(required = false) Long departmentId,
+           @RequestParam(required = false) EmploymentStatus status,
+           @RequestParam(required = false) String keyword,
            @PageableDefault(page = 0, size = 10, sort = "name") Pageable pageable,
            @AuthenticationPrincipal EmployeeUserDetails currentUser) {
-      return ResponseEntity.ok(employeeService.getAll(pageable, currentUser));
+      return ResponseEntity.ok(employeeService.getAll(departmentId, status, keyword, pageable, currentUser));
    }
 
    @GetMapping("/{id}")
@@ -57,6 +60,29 @@ public class EmployeeController {
            @PathVariable @Positive Long id,
            @Valid @RequestBody UpdateEmployeeRequest request) {
       return ResponseEntity.ok(employeeService.update(id, request));
+   }
+
+   @PatchMapping("/{id}/status")
+   @PreAuthorize("hasRole('ADMIN')")
+   public ResponseEntity<EmployeeDto> updateStatus(
+           @PathVariable @Positive Long id,
+           @Valid @RequestBody UpdateEmployeeStatusRequest request) {
+      return ResponseEntity.ok(employeeService.updateStatus(id, request));
+   }
+
+   @PutMapping("/me")
+   public ResponseEntity<EmployeeDto> updateMyProfile(
+           @Valid @RequestBody UpdateProfileRequest request,
+           @AuthenticationPrincipal EmployeeUserDetails currentUser) {
+      return ResponseEntity.ok(employeeService.updateMyProfile(request, currentUser));
+   }
+
+   @PostMapping("/me/change-password")
+   public ResponseEntity<Map<String, String>> changeMyPassword(
+           @Valid @RequestBody ChangePasswordRequest request,
+           @AuthenticationPrincipal EmployeeUserDetails currentUser) {
+      employeeService.changeMyPassword(request, currentUser);
+      return ResponseEntity.ok(Map.of("message", "Password updated successfully"));
    }
 
    @DeleteMapping("/{id}")

@@ -13,7 +13,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@ToString(exclude = "employees")
+@ToString(exclude = {"employees", "manager"})
 public class Department {
 
    @Id
@@ -25,6 +25,20 @@ public class Department {
 
    @Column(name = "code", nullable = false, unique = true, length = 10)
    private String code;
+
+   @Column(name = "description", length = 255)
+   private String description;
+
+   @Column(name = "cost_center", length = 30)
+   private String costCenter;
+
+   @Column(name = "active", nullable = false)
+   @Builder.Default
+   private boolean active = true;
+
+   @ManyToOne(fetch = FetchType.LAZY)
+   @JoinColumn(name = "manager_id")
+   private Employee manager;
 
    @OneToMany(mappedBy = "department", fetch = FetchType.LAZY)
    @Builder.Default

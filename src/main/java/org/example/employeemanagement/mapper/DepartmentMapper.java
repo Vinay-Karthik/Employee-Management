@@ -14,5 +14,14 @@ import org.mapstruct.ReportingPolicy;
 public interface DepartmentMapper {
 
     @Mapping(target = "department_id", source = "id")
+    @Mapping(target = "managerId", source = "manager.id")
+    @Mapping(target = "managerName", source = "manager.name")
+    @Mapping(target = "employeeCount", ignore = true)
     DepartmentDto toDto(Department department);
+
+    @Mapping(target = "department_id", source = "department.id")
+    @Mapping(target = "managerId", source = "department.manager.id")
+    @Mapping(target = "managerName", source = "department.manager.name")
+    @Mapping(target = "employeeCount", source = "employeeCount")
+    DepartmentDto toDto(Department department, Long employeeCount);
 }

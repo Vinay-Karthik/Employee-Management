@@ -15,12 +15,15 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-@ToString(exclude = {"password", "department", "attendances", "refreshTokens"})
+@ToString(exclude = {"password", "department", "manager", "attendances", "refreshTokens"})
 public class Employee {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "employee_code", unique = true, length = 30)
+    private String employeeCode;
 
     @Column(name = "username", nullable = false, unique = true, length = 50)
     private String username;
@@ -31,12 +34,28 @@ public class Employee {
     @Column(name = "email", nullable = false, unique = true, length = 150)
     private String email;
 
+    @Column(name = "phone", length = 30)
+    private String phone;
+
+    @Column(name = "job_title", length = 100)
+    private String jobTitle;
+
     @Column(name = "password_hash", nullable = false, length = 100)
     private String password;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false, length = 20)
     private Role role;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "employment_type", nullable = false, length = 20)
+    @Builder.Default
+    private EmploymentType employmentType = EmploymentType.FULL_TIME;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "employment_status", nullable = false, length = 20)
+    @Builder.Default
+    private EmploymentStatus employmentStatus = EmploymentStatus.ACTIVE;
 
     @Column(name = "enabled", nullable = false)
     @Builder.Default
@@ -49,9 +68,16 @@ public class Employee {
     @Column(name = "hire_date", nullable = false)
     private LocalDate hireDate;
 
+    @Column(name = "termination_date")
+    private LocalDate terminationDate;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "department_id")
     private Department department;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "manager_id")
+    private Employee manager;
 
     @OneToMany(mappedBy = "employee", fetch = FetchType.LAZY)
     @Builder.Default

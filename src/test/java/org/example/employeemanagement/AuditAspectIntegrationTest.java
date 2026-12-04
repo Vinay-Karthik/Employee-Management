@@ -59,6 +59,9 @@ class AuditAspectIntegrationTest {
     private AttendanceRepository attendanceRepository;
 
     @Autowired
+    private HolidayRepository holidayRepository;
+
+    @Autowired
     private RefreshTokenRepository refreshTokenRepository;
 
     @Autowired
@@ -69,6 +72,7 @@ class AuditAspectIntegrationTest {
         cacheManager.getCacheNames().forEach(name -> Objects.requireNonNull(cacheManager.getCache(name)).clear());
         refreshTokenRepository.deleteAll();
         attendanceRepository.deleteAll();
+        holidayRepository.deleteAll();
         employeeRepository.deleteAll();
         departmentRepository.deleteAll();
         adminRepository.deleteAll();
@@ -93,7 +97,9 @@ class AuditAspectIntegrationTest {
                                 "password", "adminpass123"))))
                 .andExpect(status().isOk())
                 .andReturn();
-        String adminToken = body(loginRes).get("accessToken").asText();
+        JsonNode loginBody = body(loginRes);
+        String adminToken = loginBody.get("accessToken").asText();
+        String refreshToken = loginBody.get("refreshToken").asText();
 
         mockMvc.perform(post("/departments")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
@@ -106,10 +112,34 @@ class AuditAspectIntegrationTest {
         mockMvc.perform(get("/departments/99999").header(AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isNotFound());
 
+        mockMvc.perform(post("/holidays")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "holidayDate", "2026-12-25",
+                                "name", "Christmas"))))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/leaves").header(AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/payroll/payslips").header(AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "refreshToken", refreshToken))))
+                .andExpect(status().isOk());
+
         String logs = output.getOut();
-        assertTrue(logs.contains("AUDIT actor=admin action=AuthService.login(..) status=SUCCESS"));
-        assertTrue(logs.contains("AUDIT actor=admin action=DepartmentService.create(..) status=SUCCESS"));
-        assertTrue(logs.contains("AUDIT actor=admin action=DepartmentService.getById(..) status=FAILED error=ResourceNotFoundException"));
+        assertTrue(logs.contains("AUDIT user=admin action=AuthService.login(..) status=SUCCESS"));
+        assertTrue(logs.contains("AUDIT user=admin action=DepartmentService.create(..) status=SUCCESS"));
+        assertTrue(logs.contains("AUDIT user=admin action=DepartmentService.getById(..) status=FAILED error=ResourceNotFoundException"));
+        assertTrue(logs.contains("AUDIT user=admin action=HolidayService.create(..) status=SUCCESS"));
+        assertTrue(logs.contains("AUDIT user=admin action=LeaveService.getAll(..) status=SUCCESS"));
+        assertTrue(logs.contains("AUDIT user=admin action=PayrollService.getAllPayslips(..) status=SUCCESS"));
+        assertTrue(logs.contains("action=RefreshTokenService.rotateToken(..) status=SUCCESS"));
     }
 
     private JsonNode body(MvcResult result) throws Exception {

@@ -203,6 +203,16 @@ class Phase1EmployeeDepartmentIntegrationTest {
                 .andExpect(jsonPath("$.email").value("alice.cooper@example.com"))
                 .andExpect(jsonPath("$.phone").value("+1-555-0199"));
 
+        // Admin calling employee-only /employees/me receives clear employee-owner 403 message.
+        mockMvc.perform(put("/employees/me")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Admin Try",
+                                "email", "admintry@example.com"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Only the employee owner is allowed to perform this action"));
+
         // Change password rejects wrong current password.
         mockMvc.perform(post("/employees/me/change-password")
                         .header(AUTHORIZATION, "Bearer " + aliceToken)
@@ -282,7 +292,8 @@ class Phase1EmployeeDepartmentIntegrationTest {
         String empToken = login("fin1", "password123").get("accessToken").asText();
         mockMvc.perform(get("/departments/" + deptId + "/employees")
                         .header(AUTHORIZATION, "Bearer " + empToken))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Only admins are allowed to perform this action"));
     }
 
     private long createDepartment(String name, String code, String description, String costCenter) throws Exception {

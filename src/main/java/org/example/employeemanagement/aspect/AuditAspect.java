@@ -20,7 +20,11 @@ public class AuditAspect {
               "execution(* org.example.employeemanagement.service.AdminService.*(..)) || " +
               "execution(* org.example.employeemanagement.service.EmployeeService.*(..)) || " +
               "execution(* org.example.employeemanagement.service.DepartmentService.*(..)) || " +
-              "execution(* org.example.employeemanagement.service.AttendanceService.*(..))")
+              "execution(* org.example.employeemanagement.service.AttendanceService.*(..)) || " +
+              "execution(* org.example.employeemanagement.service.LeaveService.*(..)) || " +
+              "execution(* org.example.employeemanagement.service.PayrollService.*(..)) || " +
+              "execution(* org.example.employeemanagement.service.HolidayService.*(..)) || " +
+              "execution(* org.example.employeemanagement.service.RefreshTokenService.*(..))")
     public void auditedServices() {
     }
 
@@ -37,6 +41,7 @@ public class AuditAspect {
         log.warn("AUDIT user={} action={} status=FAILED error={}",
                 user, joinPoint.getSignature().toShortString(), ex.getClass().getSimpleName());
     }
+
 
     private String userLogged(Object result) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();

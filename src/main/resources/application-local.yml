@@ -32,8 +32,6 @@ logging:
     org:
       springframework:
         security: DEBUG
-  file:
-    name: logs/application.log
 
 rate:
   limit:

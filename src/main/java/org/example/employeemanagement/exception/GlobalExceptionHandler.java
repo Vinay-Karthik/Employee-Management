@@ -5,6 +5,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
+import org.springframework.security.authorization.AuthorizationResult;
+import org.springframework.security.authorization.ExpressionAuthorizationDecision;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -85,11 +87,21 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AuthorizationDeniedException.class)
     public ResponseEntity<ErrorResponse> handleAuthorizationDenied(AuthorizationDeniedException ex) {
+        String message = "You do not have permission to perform this action";
+        AuthorizationResult result = ex.getAuthorizationResult();
+        if (result instanceof ExpressionAuthorizationDecision decision && decision.getExpression() != null) {
+            String expression = decision.getExpression().getExpressionString();
+            if (expression.contains("EMPLOYEE")) {
+                message = "Only the employee owner is allowed to perform this action";
+            } else if (expression.contains("ADMIN")) {
+                message = "Only admins are allowed to perform this action";
+            }
+        }
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(ErrorResponse.builder()
                         .status(HttpStatus.FORBIDDEN.value())
                         .error("Forbidden")
-                        .message("Only admins are allowed to perform this action")
+                        .message(message)
                         .build());
     }
 

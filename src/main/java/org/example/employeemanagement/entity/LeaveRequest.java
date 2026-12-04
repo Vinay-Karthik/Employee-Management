@@ -2,6 +2,7 @@ package org.example.employeemanagement.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -13,9 +14,9 @@ import java.time.LocalDate;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
+@SuperBuilder
 @ToString(exclude = {"employee", "approver", "approverAdmin"})
-public class LeaveRequest {
+public class LeaveRequest extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -62,10 +63,6 @@ public class LeaveRequest {
 
     @Column(name = "decided_at")
     private Instant decidedAt;
-
-    @Column(name = "created_at", nullable = false)
-    @Builder.Default
-    private Instant createdAt = Instant.now();
 
     @Override
     public boolean equals(Object o) {

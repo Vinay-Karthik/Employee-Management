@@ -53,7 +53,6 @@ public class RefreshTokenService {
                 .admin(user.getAdmin())
                 .expiryDate(now.plusMillis(refreshExpirationMs))
                 .revoked(false)
-                .createdAt(now)
                 .build();
 
         refreshTokenRepository.save(entity);

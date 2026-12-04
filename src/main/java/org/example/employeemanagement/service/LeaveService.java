@@ -208,7 +208,6 @@ public class LeaveService {
                 .reason(trimToNull(request.getReason()))
                 .status(initialStatus)
                 .decidedAt(decidedAt)
-                .createdAt(Instant.now())
                 .build();
 
         LeaveRequest saved = leaveRequestRepository.save(leaveRequest);

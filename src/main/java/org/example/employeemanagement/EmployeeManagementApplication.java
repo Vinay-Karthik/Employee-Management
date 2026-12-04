@@ -13,8 +13,6 @@ import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.time.Instant;
-
 import static org.springframework.data.web.config.EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO;
 
 @SpringBootApplication
@@ -39,7 +37,6 @@ public class EmployeeManagementApplication {
                     .password(passwordEncoder.encode("admin12345"))
                     .role(Role.ROLE_ADMIN)
                     .enabled(true)
-                    .createdAt(Instant.now())
                     .build());
          }
       };

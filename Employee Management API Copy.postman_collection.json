@@ -64,56 +64,6 @@
           "response": []
         },
         {
-          "name": "Register Admin (Bootstrap or ADMIN)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "if (pm.response.code === 201) {",
-                  "  const response = pm.response.json();",
-                  "  pm.collectionVariables.set('userId', String(response.id));",
-                  "  if (response.employeeId !== null && response.employeeId !== undefined) {",
-                  "    pm.collectionVariables.set('employeeId', String(response.employeeId));",
-                  "  }",
-                  "}"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"admin\",\n  \"email\": \"admin@example.com\",\n  \"password\": \"adminpass123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/auth/register-admin",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "auth",
-                "register-admin"
-              ]
-            },
-            "description": "Creates a ROLE_ADMIN account. Allowed without a token ONLY when no admin exists yet; once an admin exists, requires an existing ROLE_ADMIN Bearer token."
-          },
-          "response": []
-        },
-        {
           "name": "Login",
           "event": [
             {

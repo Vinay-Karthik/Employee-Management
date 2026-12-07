@@ -15,7 +15,7 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 @SuperBuilder
-@ToString(exclude = {"password", "department", "attendances", "refreshTokens"})
+@ToString(exclude = {"password", "department", "attendances"})
 public class Employee extends AuditableEntity {
 
     @Id
@@ -62,6 +62,10 @@ public class Employee extends AuditableEntity {
     @Builder.Default
     private boolean enabled = true;
 
+    @Column(name = "token_version", nullable = false)
+    @Builder.Default
+    private int tokenVersion = 0;
+
     @Column(name = "hire_date", nullable = false)
     private LocalDate hireDate;
 
@@ -75,10 +79,6 @@ public class Employee extends AuditableEntity {
     @OneToMany(mappedBy = "employee", fetch = FetchType.LAZY)
     @Builder.Default
     private List<Attendance> attendances = new ArrayList<>();
-
-    @OneToMany(mappedBy = "employee", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE, orphanRemoval = true)
-    @Builder.Default
-    private List<RefreshToken> refreshTokens = new ArrayList<>();
 
     @Override
     public boolean equals(Object o) {

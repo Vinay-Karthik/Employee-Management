@@ -72,9 +72,6 @@ class Phase3LeaveManagementIntegrationTest {
     private LeavePolicyRepository leavePolicyRepository;
 
     @Autowired
-    private RefreshTokenRepository refreshTokenRepository;
-
-    @Autowired
     private AttendanceService attendanceService;
 
     @Autowired
@@ -106,7 +103,6 @@ class Phase3LeaveManagementIntegrationTest {
 
     private void cleanAllData() {
         cacheManager.getCacheNames().forEach(name -> Objects.requireNonNull(cacheManager.getCache(name)).clear());
-        refreshTokenRepository.deleteAll();
         leaveRequestRepository.deleteAll();
         leaveBalanceRepository.deleteAll();
         attendanceRepository.deleteAll();
@@ -457,6 +453,7 @@ class Phase3LeaveManagementIntegrationTest {
         }
 
         MvcResult result = mockMvc.perform(post("/employees")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(payload)))
                 .andExpect(status().isCreated())

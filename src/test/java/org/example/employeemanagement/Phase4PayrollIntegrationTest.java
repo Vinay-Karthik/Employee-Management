@@ -70,9 +70,6 @@ class Phase4PayrollIntegrationTest {
     private PayslipRepository payslipRepository;
 
     @Autowired
-    private RefreshTokenRepository refreshTokenRepository;
-
-    @Autowired
     private CacheManager cacheManager;
 
     private String adminToken;
@@ -103,7 +100,6 @@ class Phase4PayrollIntegrationTest {
         cacheManager.getCacheNames().forEach(name -> Objects.requireNonNull(cacheManager.getCache(name)).clear());
         payslipRepository.deleteAll();
         salaryStructureRepository.deleteAll();
-        refreshTokenRepository.deleteAll();
         leaveRequestRepository.deleteAll();
         leaveBalanceRepository.deleteAll();
         attendanceRepository.deleteAll();
@@ -322,6 +318,7 @@ class Phase4PayrollIntegrationTest {
 
     private long createEmployee(String username, String name, String email, String hireDate, Long departmentId) throws Exception {
         MvcResult result = mockMvc.perform(post("/employees")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "username", username,

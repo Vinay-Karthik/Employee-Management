@@ -60,9 +60,6 @@ class Phase2AttendanceHolidaysIntegrationTest {
     private HolidayRepository holidayRepository;
 
     @Autowired
-    private RefreshTokenRepository refreshTokenRepository;
-
-    @Autowired
     private AttendanceService attendanceService;
 
     @Autowired
@@ -94,7 +91,6 @@ class Phase2AttendanceHolidaysIntegrationTest {
 
     private void cleanAllData() {
         cacheManager.getCacheNames().forEach(name -> Objects.requireNonNull(cacheManager.getCache(name)).clear());
-        refreshTokenRepository.deleteAll();
         attendanceRepository.deleteAll();
         holidayRepository.deleteAll();
         employeeRepository.findAll().forEach(e -> {
@@ -402,6 +398,7 @@ class Phase2AttendanceHolidaysIntegrationTest {
         }
 
         MvcResult result = mockMvc.perform(post("/employees")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(payload)))
                 .andExpect(status().isCreated())

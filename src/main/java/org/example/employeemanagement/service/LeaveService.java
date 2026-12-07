@@ -8,6 +8,7 @@ import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.mapper.LeaveMapper;
 import org.example.employeemanagement.repository.*;
 import org.example.employeemanagement.security.EmployeeUserDetails;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -49,6 +50,7 @@ public class LeaveService {
                 .toList();
     }
 
+    @CacheEvict(cacheNames = "leavePolicies", allEntries = true)
     public LeavePolicyDto updatePolicy(LeaveType leaveType, UpdateLeavePolicyRequest request) {
         LeavePolicy policy = leavePolicyRepository.findByLeaveType(leaveType)
                 .orElseThrow(() -> new ResourceNotFoundException("LeavePolicy", "leaveType", leaveType));

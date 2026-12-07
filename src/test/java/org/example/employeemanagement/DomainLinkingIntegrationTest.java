@@ -8,7 +8,6 @@ import org.example.employeemanagement.repository.AdminRepository;
 import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
-import org.example.employeemanagement.repository.RefreshTokenRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,9 +61,6 @@ class DomainLinkingIntegrationTest {
     private AttendanceRepository attendanceRepository;
 
     @Autowired
-    private RefreshTokenRepository refreshTokenRepository;
-
-    @Autowired
     private CacheManager cacheManager;
 
     private String adminToken;
@@ -72,7 +68,6 @@ class DomainLinkingIntegrationTest {
     @BeforeEach
     void setUp() throws Exception {
         cacheManager.getCacheNames().forEach(name -> Objects.requireNonNull(cacheManager.getCache(name)).clear());
-        refreshTokenRepository.deleteAll();
         attendanceRepository.deleteAll();
         employeeRepository.deleteAll();
         adminRepository.deleteAll();
@@ -134,6 +129,7 @@ class DomainLinkingIntegrationTest {
 
         // Missing required fields on POST /employees fail Bean Validation with 400 Bad Request.
         mockMvc.perform(post("/employees")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Missing Fields\"}"))
                 .andExpect(status().isBadRequest())
@@ -141,6 +137,7 @@ class DomainLinkingIntegrationTest {
 
         // Duplicate email on POST /employees returns 409 Conflict.
         mockMvc.perform(post("/employees")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "username", "johnclone",
@@ -430,6 +427,7 @@ class DomainLinkingIntegrationTest {
 
     private long createEmployee(String username, String name, String email, String password, String hireDate) throws Exception {
         MvcResult result = mockMvc.perform(post("/employees")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "username", username,

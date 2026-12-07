@@ -152,14 +152,4 @@ public class GlobalExceptionHandler {
                         .message(ex.getMessage())
                         .build());
     }
-
-    @ExceptionHandler(InvalidRefreshTokenException.class)
-    public ResponseEntity<ErrorResponse> handleInvalidRefreshToken(InvalidRefreshTokenException ex) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ErrorResponse.builder()
-                        .status(HttpStatus.UNAUTHORIZED.value())
-                        .error("Invalid Refresh Token")
-                        .message(ex.getMessage())
-                        .build());
-    }
 }

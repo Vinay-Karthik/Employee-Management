@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.example.employeemanagement.entity.Admin;
 import org.example.employeemanagement.entity.Role;
+import org.example.employeemanagement.exception.InvalidJwtException;
 import org.example.employeemanagement.repository.*;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +23,8 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -55,9 +58,6 @@ class Phase1EmployeeDepartmentIntegrationTest {
     private AttendanceRepository attendanceRepository;
 
     @Autowired
-    private RefreshTokenRepository refreshTokenRepository;
-
-    @Autowired
     private CacheManager cacheManager;
 
     private String adminToken;
@@ -86,7 +86,6 @@ class Phase1EmployeeDepartmentIntegrationTest {
 
     private void cleanAllData() {
         cacheManager.getCacheNames().forEach(name -> Objects.requireNonNull(cacheManager.getCache(name)).clear());
-        refreshTokenRepository.deleteAll();
         attendanceRepository.deleteAll();
         employeeRepository.findAll().forEach(e -> {
             e.setDepartment(null);
@@ -104,6 +103,7 @@ class Phase1EmployeeDepartmentIntegrationTest {
 
         // Create lead with auto-generated employeeCode and custom jobTitle.
         mockMvc.perform(post("/employees")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "username", "lead1",
@@ -123,6 +123,7 @@ class Phase1EmployeeDepartmentIntegrationTest {
 
         // Create developer with explicit employeeCode.
         MvcResult devRes = mockMvc.perform(post("/employees")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "employeeCode", "dev-007",
@@ -141,6 +142,7 @@ class Phase1EmployeeDepartmentIntegrationTest {
 
         // Duplicate employeeCode fails with 409 Conflict.
         mockMvc.perform(post("/employees")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "employeeCode", "DEV-007",
@@ -173,8 +175,9 @@ class Phase1EmployeeDepartmentIntegrationTest {
     }
 
     @Test
-    void employeeStatusTerminationRevokesTokensAndSelfServiceProfileAndPasswordWork() throws Exception {
+    void employeeStatusTerminationDisablesAccountAndSelfServiceProfileAndPasswordWork() throws Exception {
         MvcResult empRes = mockMvc.perform(post("/employees")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "username", "alice",
@@ -188,7 +191,6 @@ class Phase1EmployeeDepartmentIntegrationTest {
 
         JsonNode aliceAuth = login("alice", "password123");
         String aliceToken = aliceAuth.get("accessToken").asText();
-        String aliceRefresh = aliceAuth.get("refreshToken").asText();
 
         // Self-service profile update.
         mockMvc.perform(put("/employees/me")
@@ -223,7 +225,7 @@ class Phase1EmployeeDepartmentIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Current password is incorrect"));
 
-        // Change password succeeds, revokes old refresh token, and allows login with new password.
+        // Change password succeeds, invalidates old access token, and allows login with new password.
         mockMvc.perform(post("/employees/me/change-password")
                         .header(AUTHORIZATION, "Bearer " + aliceToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -233,15 +235,15 @@ class Phase1EmployeeDepartmentIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Password updated successfully"));
 
-        mockMvc.perform(post("/auth/refresh")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", aliceRefresh))))
-                .andExpect(status().isUnauthorized());
+        InvalidJwtException invalidatedEx = assertThrows(InvalidJwtException.class, () ->
+                mockMvc.perform(get("/employees").header(AUTHORIZATION, "Bearer " + aliceToken)));
+        assertEquals("Access token has been invalidated", invalidatedEx.getMessage());
 
-        JsonNode newAuth = login("alice", "newpassword123");
-        String newRefresh = newAuth.get("refreshToken").asText();
+        String newAliceToken = login("alice", "newpassword123").get("accessToken").asText();
+        mockMvc.perform(get("/employees/" + aliceId).header(AUTHORIZATION, "Bearer " + newAliceToken))
+                .andExpect(status().isOk());
 
-        // Terminate Alice -> disables account, sets terminationDate, and revokes refresh tokens.
+        // Terminate Alice -> disables account and sets terminationDate.
         mockMvc.perform(patch("/employees/" + aliceId + "/status")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -252,11 +254,6 @@ class Phase1EmployeeDepartmentIntegrationTest {
                 .andExpect(jsonPath("$.employmentStatus").value("TERMINATED"))
                 .andExpect(jsonPath("$.enabled").value(false))
                 .andExpect(jsonPath("$.terminationDate").value("2026-12-01"));
-
-        mockMvc.perform(post("/auth/refresh")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", newRefresh))))
-                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -264,6 +261,7 @@ class Phase1EmployeeDepartmentIntegrationTest {
         long deptId = createDepartment("Finance", "FIN", "Corporate finance", "CC-300");
 
         mockMvc.perform(post("/employees")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "username", "fin1",

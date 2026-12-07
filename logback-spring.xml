@@ -6,20 +6,6 @@
     <springProperty scope="context" name="LOG_DIR" source="logging.file.path" defaultValue="logs"/>
 
     <springProfile name="!test">
-        <appender name="AUDIT_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
-            <file>${LOG_DIR}/audit.log</file>
-            <encoder>
-                <pattern>${FILE_LOG_PATTERN}</pattern>
-                <charset>UTF-8</charset>
-            </encoder>
-            <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
-                <fileNamePattern>${LOG_DIR}/archived/audit-%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
-                <maxFileSize>10MB</maxFileSize>
-                <maxHistory>30</maxHistory>
-                <totalSizeCap>500MB</totalSizeCap>
-            </rollingPolicy>
-        </appender>
-
         <appender name="EVENTS_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
             <file>${LOG_DIR}/events.log</file>
             <encoder>
@@ -75,11 +61,6 @@
                 <totalSizeCap>500MB</totalSizeCap>
             </rollingPolicy>
         </appender>
-
-        <logger name="org.example.employeemanagement.aspect.AuditAspect" level="INFO" additivity="false">
-            <appender-ref ref="AUDIT_FILE"/>
-            <appender-ref ref="CONSOLE"/>
-        </logger>
 
         <logger name="org.example.employeemanagement.event" level="INFO" additivity="false">
             <appender-ref ref="EVENTS_FILE"/>

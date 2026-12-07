@@ -11,39 +11,6 @@
       "name": "Authentication",
       "item": [
         {
-          "name": "Register Admin (Bootstrap or ADMIN)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"admin\",\n  \"email\": \"admin@example.com\",\n  \"password\": \"adminpass123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/auth/register-admin",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "auth",
-                "register-admin"
-              ]
-            },
-            "description": "Creates a ROLE_ADMIN account. Allowed without a token ONLY when no admin exists yet; once an admin exists, requires an existing ROLE_ADMIN Bearer token."
-          },
-          "response": []
-        },
-        {
           "name": "Login",
           "event": [
             {

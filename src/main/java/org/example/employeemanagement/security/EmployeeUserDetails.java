@@ -22,6 +22,7 @@ public class EmployeeUserDetails implements UserDetails {
     private final String password;
     private final Role role;
     private final boolean enabled;
+    private final int tokenVersion;
     private final Employee employee;
     private final Admin admin;
 
@@ -34,6 +35,7 @@ public class EmployeeUserDetails implements UserDetails {
         this.password = employee.getPassword();
         this.role = employee.getRole();
         this.enabled = employee.isEnabled();
+        this.tokenVersion = employee.getTokenVersion();
         this.employee = employee;
         this.admin = null;
     }
@@ -47,6 +49,7 @@ public class EmployeeUserDetails implements UserDetails {
         this.password = admin.getPassword();
         this.role = admin.getRole();
         this.enabled = admin.isEnabled();
+        this.tokenVersion = admin.getTokenVersion();
         this.employee = null;
         this.admin = admin;
     }

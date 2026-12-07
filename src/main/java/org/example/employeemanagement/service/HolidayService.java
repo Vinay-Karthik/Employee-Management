@@ -7,6 +7,8 @@ import org.example.employeemanagement.exception.DuplicateResourceException;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.mapper.HolidayMapper;
 import org.example.employeemanagement.repository.HolidayRepository;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -36,6 +38,7 @@ public class HolidayService {
                 .map(holidayMapper::toDto);
     }
 
+    @CacheEvict(cacheNames = "holidays", allEntries = true)
     public HolidayDto create(HolidayDto dto) {
         if (holidayRepository.existsByHolidayDate(dto.getHolidayDate())) {
             throw new DuplicateResourceException("Holiday already exists for date: " + dto.getHolidayDate());
@@ -48,6 +51,7 @@ public class HolidayService {
         return holidayMapper.toDto(holidayRepository.save(holiday));
     }
 
+    @CacheEvict(cacheNames = "holidays", allEntries = true)
     public void delete(Long id) {
         if (!holidayRepository.existsById(id)) {
             throw new ResourceNotFoundException("Holiday", "id", id);
@@ -56,6 +60,7 @@ public class HolidayService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "holidays", key = "#from.toString() + ':' + #to.toString()")
     public Set<LocalDate> getHolidayDatesBetween(LocalDate from, LocalDate to) {
         return holidayRepository.findByHolidayDateBetween(from, to).stream()
                 .map(Holiday::getHolidayDate)

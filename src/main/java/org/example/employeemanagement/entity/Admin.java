@@ -4,9 +4,6 @@ import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
 
-import java.util.ArrayList;
-import java.util.List;
-
 @Entity
 @Table(name = "admins")
 @Getter
@@ -14,7 +11,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @SuperBuilder
-@ToString(exclude = {"password", "refreshTokens"})
+@ToString(exclude = {"password"})
 public class Admin extends AuditableEntity {
 
     @Id
@@ -42,9 +39,9 @@ public class Admin extends AuditableEntity {
     @Builder.Default
     private boolean enabled = true;
 
-    @OneToMany(mappedBy = "admin", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE, orphanRemoval = true)
+    @Column(name = "token_version", nullable = false)
     @Builder.Default
-    private List<RefreshToken> refreshTokens = new ArrayList<>();
+    private int tokenVersion = 0;
 
     @Override
     public boolean equals(Object o) {

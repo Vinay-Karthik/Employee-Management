@@ -74,9 +74,6 @@ class AsyncEmailNotificationIntegrationTest {
     private PayslipRepository payslipRepository;
 
     @Autowired
-    private RefreshTokenRepository refreshTokenRepository;
-
-    @Autowired
     private CacheManager cacheManager;
 
     private String adminToken;
@@ -107,7 +104,6 @@ class AsyncEmailNotificationIntegrationTest {
         cacheManager.getCacheNames().forEach(name -> Objects.requireNonNull(cacheManager.getCache(name)).clear());
         payslipRepository.deleteAll();
         salaryStructureRepository.deleteAll();
-        refreshTokenRepository.deleteAll();
         leaveRequestRepository.deleteAll();
         leaveBalanceRepository.deleteAll();
         attendanceRepository.deleteAll();
@@ -125,6 +121,7 @@ class AsyncEmailNotificationIntegrationTest {
     void asyncEventLogsAreWrittenOnEmployeeCreateLeaveDecisionsAndPayrollGeneration(CapturedOutput output) throws Exception {
         // 1. Create employee -> logs EmployeeCreatedEvent asynchronously after commit
         MvcResult empRes = mockMvc.perform(post("/employees")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "username", "nora",

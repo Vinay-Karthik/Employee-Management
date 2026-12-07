@@ -34,11 +34,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getServletPath();
-        return "/auth/login".equals(path)
-                || "/auth/refresh".equals(path)
-                || "/auth/logout".equals(path)
-                || ("/employees".equals(path) && "POST".equalsIgnoreCase(request.getMethod()));
+        return "/auth/login".equals(request.getServletPath());
     }
 
     @Override
@@ -54,11 +50,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             Claims claims = jwtService.parse(token);
             String username = claims.getSubject();
             String role = claims.get("role", String.class);
+            Integer tokenVersion = claims.get("tokenVersion", Integer.class);
 
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 EmployeeUserDetails user = userDetailsService.loadEmployeeUserByUsername(username, role);
                 if (!user.isEnabled()) {
                     throw new DisabledException("User account is disabled");
+                }
+                if (tokenVersion == null || tokenVersion != user.getTokenVersion()) {
+                    throw new InvalidJwtException("Access token has been invalidated");
                 }
                 var auth = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
                 SecurityContextHolder.getContext().setAuthentication(auth);

@@ -27,6 +27,7 @@ public class EmployeeController {
    private final PayrollService payrollService;
 
    @PostMapping
+   @PreAuthorize("hasRole('ADMIN')")
    public ResponseEntity<EmployeeDto> create(@Valid @RequestBody CreateEmployeeRequest request) {
       return ResponseEntity.status(HttpStatus.CREATED)
               .body(employeeService.create(request));

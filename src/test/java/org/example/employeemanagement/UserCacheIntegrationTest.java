@@ -60,9 +60,6 @@ class UserCacheIntegrationTest {
     private AttendanceRepository attendanceRepository;
 
     @Autowired
-    private RefreshTokenRepository refreshTokenRepository;
-
-    @Autowired
     private CacheManager cacheManager;
 
     @Autowired
@@ -71,7 +68,6 @@ class UserCacheIntegrationTest {
     @BeforeEach
     void setUp() {
         cacheManager.getCacheNames().forEach(name -> Objects.requireNonNull(cacheManager.getCache(name)).clear());
-        refreshTokenRepository.deleteAll();
         attendanceRepository.deleteAll();
         employeeRepository.deleteAll();
         departmentRepository.deleteAll();
@@ -129,6 +125,7 @@ class UserCacheIntegrationTest {
 
         // Create and update an employee -> evicts "users" cache entry for that employee.
         MvcResult empRes = mockMvc.perform(post("/employees")
+                        .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "username", "alice",

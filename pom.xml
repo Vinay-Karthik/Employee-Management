@@ -132,13 +132,6 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- com.google.guava/guava -->
-        <dependency>
-            <groupId>com.google.guava</groupId>
-            <artifactId>guava</artifactId>
-            <version>33.8.0-jre</version>
-        </dependency>
-
         <!-- Spring Cache abstraction -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

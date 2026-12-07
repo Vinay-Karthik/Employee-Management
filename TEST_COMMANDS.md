@@ -2,9 +2,8 @@
 
 Base URL: `http://localhost:8080/api`
 
-> **Authentication required:** every endpoint except `POST /employees`,
-> `POST /auth/login`, `POST /auth/register-admin` (bootstrap only when zero admins exist),
-> and `GET /actuator/health` requires `Authorization: Bearer <accessToken>`.
+> **Authentication required:** every endpoint except `POST /auth/login` and
+> `GET /actuator/health` requires `Authorization: Bearer <accessToken>`.
 >
 > A default admin account (`username: admin`, `email: admin@example.com`, `password: admin12345`)
 > is automatically created on startup if no `ROLE_ADMIN` exists yet.
@@ -12,53 +11,6 @@ Base URL: `http://localhost:8080/api`
 ---
 
 ## 0. Authentication & Onboarding
-
-### Bootstrap Admin (when no admin exists yet)
-
-```bash
-curl -X POST http://localhost:8080/api/auth/register-admin \
-  -H "Content-Type: application/json" \
-  -d '{
-    "username": "admin",
-    "email": "admin@example.com",
-    "password": "admin12345"
-  }'
-```
-
-> Once at least one `ROLE_ADMIN` exists, `POST /auth/register-admin` requires an existing
-> `ROLE_ADMIN` Bearer token (`403` otherwise).
-
-### Create / Register Employee (`POST /employees`)
-
-Creates an employee account directly (with `ROLE_EMPLOYEE`) and returns the new employee `id`:
-
-```bash
-curl -X POST http://localhost:8080/api/employees \
-  -H "Content-Type: application/json" \
-  -d '{
-    "username": "john_doe",
-    "name": "John Doe",
-    "email": "john.doe@example.com",
-    "password": "password123",
-    "hireDate": "2026-01-15"
-  }'
-```
-
-**Expected Response (`201 Created`):**
-
-```json
-{
-  "employee_Id": 2,
-  "username": "john_doe",
-  "name": "John Doe",
-  "email": "john.doe@example.com",
-  "hireDate": "2026-01-15",
-  "role": "ROLE_EMPLOYEE",
-  "departmentId": null,
-  "departmentName": null,
-  "departmentCode": null
-}
-```
 
 ### Login
 
@@ -89,17 +41,50 @@ TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
   | jq -r '.accessToken')
 ```
 
+### Create Employee (`POST /employees`, `ROLE_ADMIN`)
+
+Creates an employee account (with `ROLE_EMPLOYEE`) and returns the new employee `id`:
+
+```bash
+curl -X POST http://localhost:8080/api/employees \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "username": "john_doe",
+    "name": "John Doe",
+    "email": "john.doe@example.com",
+    "password": "password123",
+    "hireDate": "2026-01-15"
+  }'
+```
+
+**Expected Response (`201 Created`):**
+
+```json
+{
+  "employee_Id": 2,
+  "username": "john_doe",
+  "name": "John Doe",
+  "email": "john.doe@example.com",
+  "hireDate": "2026-01-15",
+  "role": "ROLE_EMPLOYEE",
+  "departmentId": null,
+  "departmentName": null,
+  "departmentCode": null
+}
+```
+
 ### Roles & Permissions
 
 | Action | Required |
 |---|---|
-| `POST /employees`, `POST /auth/login` | Public |
-| `POST /auth/register-admin` | Public for first admin, `ROLE_ADMIN` afterward |
+| `POST /auth/login` | Public |
+| `POST /admins/**`, `GET /admins/**`, `DELETE /admins/**` | `ROLE_ADMIN` |
+| `POST /employees`, `PUT /employees/assign-department`, `PUT /employees/{id}`, `PATCH /employees/{id}/status`, `DELETE /employees/{id}` | `ROLE_ADMIN` |
 | `GET /departments/**` | Any authenticated user |
 | `GET /employees/**`, `GET /attendance/**` | `ROLE_ADMIN` for all records; `ROLE_EMPLOYEE` only for own employee ID (`403` otherwise) |
 | `POST /attendance/check-in`, `POST /attendance/check-out` | `ROLE_ADMIN` for any employee; `ROLE_EMPLOYEE` only for own employee ID (`403` otherwise) |
 | `POST /departments/**`, `PUT /departments/**`, `DELETE /departments/**` | `ROLE_ADMIN` |
-| `PUT /employees/assign-department`, `PUT /employees/**`, `DELETE /employees/**` | `ROLE_ADMIN` |
 | `DELETE /attendance/{id}` | `ROLE_ADMIN` |
 
 ---
@@ -225,5 +210,5 @@ CREATE TABLE IF NOT EXISTS attendances (
 - Date format: `YYYY-MM-DD`; Time format: `HH:MM:SS` (24-hour)
 - Maximum page size is capped at `100` (`spring.data.web.pageable.max-page-size`)
 - Rate limit: defaults to `100` requests/minute per IP (`RATE_LIMIT_CAPACITY`)
-- Production requires `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `JWT_SECRET` (Base64-encoded HS256 key, â‰¥ 32 bytes decoded)
+- Production requires `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `JWT_SECRET` (Base64-encoded HS256 key, >= 32 bytes decoded)
 - Generate a production JWT secret with `openssl rand -base64 48`

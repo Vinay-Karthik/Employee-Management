@@ -22,8 +22,6 @@ security:
   jwt:
     secret: dGVzdC1zZWNyZXQta2V5LWZvci1qdW5pdC10ZXN0cy0xMjM0NTY3OA==
     access-expiration-ms: 900000
-    refresh-expiration-ms: 604800000
-    refresh-cleanup-cron: "-"
     issuer: employee-management-test
 
 attendance:

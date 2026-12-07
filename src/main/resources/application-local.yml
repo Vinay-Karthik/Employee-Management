@@ -3,11 +3,6 @@ spring:
   devtools:
     restart:
       enabled: true
-  cache:
-    type: caffeine
-    cache-names: users,admins,departments,leavePolicies
-    caffeine:
-      spec: maximumSize=500,expireAfterWrite=10m
 
   datasource:
     url: ${LOCAL_DB_URL:jdbc:mysql://localhost:3306/attendance_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}

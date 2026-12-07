@@ -35,7 +35,6 @@ public class EmployeeService {
     private final LeaveBalanceRepository leaveBalanceRepository;
     private final SalaryStructureRepository salaryStructureRepository;
     private final PayslipRepository payslipRepository;
-    private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
     private final EmployeeMapper employeeMapper;
@@ -190,6 +189,7 @@ public class EmployeeService {
 
         if (newStatus == EmploymentStatus.TERMINATED) {
             e.setEnabled(false);
+            e.setTokenVersion(e.getTokenVersion() + 1);
             LocalDate terminationDate = LocalDate.now();
             if (request.getTerminationDate() != null) {
                 terminationDate = request.getTerminationDate();
@@ -201,15 +201,15 @@ public class EmployeeService {
                 enabled = request.getEnabled();
             }
             e.setEnabled(enabled);
+            if (!enabled) {
+                e.setTokenVersion(e.getTokenVersion() + 1);
+            }
             if (newStatus == EmploymentStatus.ACTIVE) {
                 e.setTerminationDate(null);
             }
         }
 
         Employee saved = employeeRepository.save(e);
-        if (!saved.isEnabled()) {
-            refreshTokenRepository.deleteByEmployeeId(id);
-        }
         return employeeMapper.toDto(saved);
     }
 
@@ -248,8 +248,8 @@ public class EmployeeService {
         }
 
         e.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        e.setTokenVersion(e.getTokenVersion() + 1);
         employeeRepository.save(e);
-        refreshTokenRepository.deleteByEmployeeId(e.getId());
     }
 
     @Caching(evict = {
@@ -272,7 +272,6 @@ public class EmployeeService {
         }
         salaryStructureRepository.deleteByEmployeeId(id);
         leaveBalanceRepository.deleteByEmployeeId(id);
-        refreshTokenRepository.deleteByEmployeeId(id);
         employeeRepository.deleteById(id);
     }
 

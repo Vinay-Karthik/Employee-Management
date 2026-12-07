@@ -1,33 +1,22 @@
 package org.example.employeemanagement.service;
 
 import lombok.AllArgsConstructor;
-import org.example.employeemanagement.dto.AdminDto;
 import org.example.employeemanagement.dto.ChangePasswordRequest;
 import org.example.employeemanagement.dto.auth.AuthResponse;
 import org.example.employeemanagement.dto.auth.LoginRequest;
-import org.example.employeemanagement.dto.auth.RefreshTokenRequest;
-import org.example.employeemanagement.dto.auth.RegisterRequest;
 import org.example.employeemanagement.entity.Admin;
 import org.example.employeemanagement.entity.Employee;
-import org.example.employeemanagement.entity.Role;
-import org.example.employeemanagement.entity.RotatedToken;
-import org.example.employeemanagement.exception.DuplicateResourceException;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
-import org.example.employeemanagement.mapper.AdminMapper;
 import org.example.employeemanagement.repository.AdminRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
-import org.example.employeemanagement.repository.RefreshTokenRepository;
 import org.example.employeemanagement.security.EmployeeUserDetails;
 import org.example.employeemanagement.security.JwtService;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.Locale;
 
 @Service
 @AllArgsConstructor
@@ -37,41 +26,8 @@ public class AuthService {
 
     private final AdminRepository adminRepository;
     private final EmployeeRepository employeeRepository;
-    private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
-    private final RefreshTokenService refreshTokenService;
-    private final AdminMapper adminMapper;
-
-    @Transactional
-    public AdminDto registerAdmin(RegisterRequest request, EmployeeUserDetails currentUser) {
-        if (adminRepository.count() > 0 && (currentUser == null || currentUser.getRole() != Role.ROLE_ADMIN)) {
-            throw new AccessDeniedException(
-                    "Only an authenticated admin can create another admin account");
-        }
-
-        String username = request.getUsername().trim();
-        String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
-
-        if (adminRepository.existsByUsername(username) || employeeRepository.existsByUsername(username)) {
-            throw new DuplicateResourceException("Username is already taken");
-        }
-        if (adminRepository.existsByEmailIgnoreCase(email) || employeeRepository.existsByEmailIgnoreCase(email)) {
-            throw new DuplicateResourceException("Email is already registered");
-        }
-
-        Admin admin = Admin.builder()
-                .username(username)
-                .name(username)
-                .email(email)
-                .password(passwordEncoder.encode(request.getPassword()))
-                .role(Role.ROLE_ADMIN)
-                .enabled(true)
-                .build();
-
-        Admin savedAdmin = adminRepository.save(admin);
-        return adminMapper.toDto(savedAdmin);
-    }
 
     @Transactional
     public AuthResponse login(LoginRequest request) {
@@ -89,19 +45,7 @@ public class AuthService {
             throw new BadCredentialsException("User account is disabled");
         }
 
-        String refreshToken = refreshTokenService.createToken(userDetails);
-        return buildAuthResponse(userDetails, refreshToken);
-    }
-
-    @Transactional
-    public AuthResponse refresh(RefreshTokenRequest request) {
-        RotatedToken rotated = refreshTokenService.rotateToken(request.getRefreshToken().trim());
-        return buildAuthResponse(rotated.user(), rotated.refreshToken());
-    }
-
-    @Transactional
-    public void logout(RefreshTokenRequest request) {
-        refreshTokenService.revokeToken(request.getRefreshToken().trim());
+        return buildAuthResponse(userDetails);
     }
 
     @Caching(evict = {
@@ -119,8 +63,8 @@ public class AuthService {
             }
 
             admin.setPassword(passwordEncoder.encode(request.getNewPassword()));
+            admin.setTokenVersion(admin.getTokenVersion() + 1);
             adminRepository.save(admin);
-            refreshTokenRepository.deleteByAdminId(admin.getId());
             return;
         }
 
@@ -132,14 +76,13 @@ public class AuthService {
         }
 
         employee.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        employee.setTokenVersion(employee.getTokenVersion() + 1);
         employeeRepository.save(employee);
-        refreshTokenRepository.deleteByEmployeeId(employee.getId());
     }
 
-    private AuthResponse buildAuthResponse(EmployeeUserDetails userDetails, String refreshToken) {
+    private AuthResponse buildAuthResponse(EmployeeUserDetails userDetails) {
         return AuthResponse.builder()
                 .accessToken(jwtService.generateAccessToken(userDetails))
-                .refreshToken(refreshToken)
                 .tokenType(TOKEN_TYPE)
                 .expiresIn(jwtService.getAccessExpirationSeconds())
                 .username(userDetails.getUsername())

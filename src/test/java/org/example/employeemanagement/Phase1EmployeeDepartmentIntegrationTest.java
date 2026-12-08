@@ -4,8 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.example.employeemanagement.entity.Admin;
 import org.example.employeemanagement.entity.Role;
-import org.example.employeemanagement.exception.InvalidJwtException;
 import org.example.employeemanagement.repository.*;
+import org.example.employeemanagement.security.TestKeycloakJwtSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,7 +14,6 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -23,8 +22,6 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -35,15 +32,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class Phase1EmployeeDepartmentIntegrationTest {
 
     private static final String AUTHORIZATION = "Authorization";
+    private static final String ADMIN_KC_ID = "kc-admin-p1";
 
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    @Autowired
-    private PasswordEncoder passwordEncoder;
 
     @Autowired
     private AdminRepository adminRepository;
@@ -63,20 +58,20 @@ class Phase1EmployeeDepartmentIntegrationTest {
     private String adminToken;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         cleanAllData();
 
         adminRepository.save(Admin.builder()
+                .keycloakId(ADMIN_KC_ID)
                 .username("admin")
                 .name("Admin")
                 .email("admin@example.com")
-                .password(passwordEncoder.encode("adminpass123"))
                 .role(Role.ROLE_ADMIN)
                 .enabled(true)
                 .createdAt(Instant.now())
                 .build());
 
-        adminToken = login("admin", "adminpass123").get("accessToken").asText();
+        adminToken = TestKeycloakJwtSupport.token(ADMIN_KC_ID, "ADMIN");
     }
 
     @AfterEach
@@ -106,10 +101,10 @@ class Phase1EmployeeDepartmentIntegrationTest {
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
+                                "keycloakId", "kc-lead1",
                                 "username", "lead1",
                                 "name", "Sarah Connor",
                                 "email", "sarah@example.com",
-                                "password", "password123",
                                 "hireDate", "2025-01-10",
                                 "jobTitle", "Engineering Lead",
                                 "phone", "+1-555-0100",
@@ -126,11 +121,11 @@ class Phase1EmployeeDepartmentIntegrationTest {
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
+                                "keycloakId", "kc-dev1",
                                 "employeeCode", "dev-007",
                                 "username", "dev1",
                                 "name", "John Matrix",
                                 "email", "john@example.com",
-                                "password", "password123",
                                 "hireDate", "2025-02-01",
                                 "jobTitle", "Backend Engineer",
                                 "employmentType", "CONTRACT",
@@ -145,11 +140,11 @@ class Phase1EmployeeDepartmentIntegrationTest {
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
+                                "keycloakId", "kc-dev2",
                                 "employeeCode", "DEV-007",
                                 "username", "dev2",
                                 "name", "Dup Code",
                                 "email", "dup@example.com",
-                                "password", "password123",
                                 "hireDate", "2025-02-01",
                                 "departmentId", hrId))))
                 .andExpect(status().isConflict());
@@ -175,22 +170,21 @@ class Phase1EmployeeDepartmentIntegrationTest {
     }
 
     @Test
-    void employeeStatusTerminationDisablesAccountAndSelfServiceProfileAndPasswordWork() throws Exception {
+    void employeeStatusTerminationDisablesAccountAndSelfServiceProfileWorks() throws Exception {
         MvcResult empRes = mockMvc.perform(post("/employees")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
+                                "keycloakId", "kc-alice-p1",
                                 "username", "alice",
                                 "name", "Alice",
                                 "email", "alice@example.com",
-                                "password", "password123",
                                 "hireDate", "2025-01-15"))))
                 .andExpect(status().isCreated())
                 .andReturn();
         long aliceId = body(empRes).get("employee_Id").asLong();
 
-        JsonNode aliceAuth = login("alice", "password123");
-        String aliceToken = aliceAuth.get("accessToken").asText();
+        String aliceToken = TestKeycloakJwtSupport.token("kc-alice-p1", "EMPLOYEE");
 
         // Self-service profile update.
         mockMvc.perform(put("/employees/me")
@@ -215,35 +209,7 @@ class Phase1EmployeeDepartmentIntegrationTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("Only the employee owner is allowed to perform this action"));
 
-        // Change password rejects wrong current password.
-        mockMvc.perform(post("/employees/me/change-password")
-                        .header(AUTHORIZATION, "Bearer " + aliceToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "currentPassword", "wrongpass",
-                                "newPassword", "newpassword123"))))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Current password is incorrect"));
-
-        // Change password succeeds, invalidates old access token, and allows login with new password.
-        mockMvc.perform(post("/employees/me/change-password")
-                        .header(AUTHORIZATION, "Bearer " + aliceToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "currentPassword", "password123",
-                                "newPassword", "newpassword123"))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("Password updated successfully"));
-
-        InvalidJwtException invalidatedEx = assertThrows(InvalidJwtException.class, () ->
-                mockMvc.perform(get("/employees").header(AUTHORIZATION, "Bearer " + aliceToken)));
-        assertEquals("Access token has been invalidated", invalidatedEx.getMessage());
-
-        String newAliceToken = login("alice", "newpassword123").get("accessToken").asText();
-        mockMvc.perform(get("/employees/" + aliceId).header(AUTHORIZATION, "Bearer " + newAliceToken))
-                .andExpect(status().isOk());
-
-        // Terminate Alice -> disables account and sets terminationDate.
+        // Terminate Alice -> disables account, sets terminationDate, and blocks further API calls.
         mockMvc.perform(patch("/employees/" + aliceId + "/status")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -254,6 +220,10 @@ class Phase1EmployeeDepartmentIntegrationTest {
                 .andExpect(jsonPath("$.employmentStatus").value("TERMINATED"))
                 .andExpect(jsonPath("$.enabled").value(false))
                 .andExpect(jsonPath("$.terminationDate").value("2026-12-01"));
+
+        mockMvc.perform(get("/employees/" + aliceId).header(AUTHORIZATION, "Bearer " + aliceToken))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("User account is disabled"));
     }
 
     @Test
@@ -264,10 +234,10 @@ class Phase1EmployeeDepartmentIntegrationTest {
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
+                                "keycloakId", "kc-fin1",
                                 "username", "fin1",
                                 "name", "Jane CFO",
                                 "email", "jane@example.com",
-                                "password", "password123",
                                 "hireDate", "2025-01-05",
                                 "departmentId", deptId))))
                 .andExpect(status().isCreated());
@@ -287,7 +257,7 @@ class Phase1EmployeeDepartmentIntegrationTest {
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].username").value("fin1"));
 
-        String empToken = login("fin1", "password123").get("accessToken").asText();
+        String empToken = TestKeycloakJwtSupport.token("kc-fin1", "EMPLOYEE");
         mockMvc.perform(get("/departments/" + deptId + "/employees")
                         .header(AUTHORIZATION, "Bearer " + empToken))
                 .andExpect(status().isForbidden())
@@ -306,17 +276,6 @@ class Phase1EmployeeDepartmentIntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn();
         return body(result).get("department_id").asLong();
-    }
-
-    private JsonNode login(String username, String password) throws Exception {
-        MvcResult result = mockMvc.perform(post("/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "username", username,
-                                "password", password))))
-                .andExpect(status().isOk())
-                .andReturn();
-        return body(result);
     }
 
     private JsonNode body(MvcResult result) throws Exception {

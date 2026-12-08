@@ -14,6 +14,7 @@ import java.time.LocalDate;
 public class EmployeeDto {
 
    private Long employee_Id;
+   private String keycloakId;
    private String employeeCode;
    private String username;
    private String name;

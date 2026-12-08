@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.example.employeemanagement.entity.*;
 import org.example.employeemanagement.repository.*;
+import org.example.employeemanagement.security.TestKeycloakJwtSupport;
 import org.example.employeemanagement.service.AttendanceService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,7 +14,6 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -37,15 +37,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class Phase3LeaveManagementIntegrationTest {
 
     private static final String AUTHORIZATION = "Authorization";
+    private static final String ADMIN_KC_ID = "kc-admin-p3";
 
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    @Autowired
-    private PasswordEncoder passwordEncoder;
 
     @Autowired
     private AdminRepository adminRepository;
@@ -80,20 +78,20 @@ class Phase3LeaveManagementIntegrationTest {
     private String adminToken;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         cleanAllData();
 
         adminRepository.save(Admin.builder()
+                .keycloakId(ADMIN_KC_ID)
                 .username("admin")
                 .name("Admin")
                 .email("admin@example.com")
-                .password(passwordEncoder.encode("adminpass123"))
                 .role(Role.ROLE_ADMIN)
                 .enabled(true)
                 .createdAt(Instant.now())
                 .build());
 
-        adminToken = login("admin", "adminpass123");
+        adminToken = TestKeycloakJwtSupport.token(ADMIN_KC_ID, "ADMIN");
     }
 
     @AfterEach
@@ -128,11 +126,11 @@ class Phase3LeaveManagementIntegrationTest {
     @Test
     void leaveApplicationBusinessDaysHalfDayOverlapAndAdminApprovalWithAttendanceSync() throws Exception {
         long deptId = createDepartment("Engineering", "ENG");
-        long devId = createEmployee("dev", "Dev User", "dev@example.com", "2025-01-01", deptId);
-        long peerId = createEmployee("peer", "Peer User", "peer@example.com", "2025-01-01", deptId);
+        long devId = createEmployee("kc-dev", "dev", "Dev User", "dev@example.com", "2025-01-01", deptId);
+        long peerId = createEmployee("kc-peer", "peer", "Peer User", "peer@example.com", "2025-01-01", deptId);
 
-        String devToken = login("dev", "password123");
-        String peerToken = login("peer", "password123");
+        String devToken = TestKeycloakJwtSupport.token("kc-dev", "EMPLOYEE");
+        String peerToken = TestKeycloakJwtSupport.token("kc-peer", "EMPLOYEE");
 
         // Holiday on 2026-11-26 (Thursday)
         mockMvc.perform(post("/holidays")
@@ -286,8 +284,8 @@ class Phase3LeaveManagementIntegrationTest {
 
     @Test
     void rejectionCancellationQuotaCheckCarryForwardAndPolicyUpdateWork() throws Exception {
-        long empId = createEmployee("sara", "Sara Lee", "sara@example.com", "2025-01-01", null);
-        String saraToken = login("sara", "password123");
+        long empId = createEmployee("kc-sara", "sara", "Sara Lee", "sara@example.com", "2025-01-01", null);
+        String saraToken = TestKeycloakJwtSupport.token("kc-sara", "EMPLOYEE");
 
         // Request exceeding CASUAL quota (5.00) -> Mon 2026-11-02 to Mon 2026-11-09 (6 weekdays) fails 409
         mockMvc.perform(post("/leaves")
@@ -437,16 +435,17 @@ class Phase3LeaveManagementIntegrationTest {
     }
 
     private long createEmployee(
+            String keycloakId,
             String username,
             String name,
             String email,
             String hireDate,
             Long departmentId) throws Exception {
         var payload = new java.util.HashMap<String, Object>();
+        payload.put("keycloakId", keycloakId);
         payload.put("username", username);
         payload.put("name", name);
         payload.put("email", email);
-        payload.put("password", "password123");
         payload.put("hireDate", hireDate);
         if (departmentId != null) {
             payload.put("departmentId", departmentId);
@@ -459,17 +458,6 @@ class Phase3LeaveManagementIntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn();
         return body(result).get("employee_Id").asLong();
-    }
-
-    private String login(String username, String password) throws Exception {
-        MvcResult result = mockMvc.perform(post("/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "username", username,
-                                "password", password))))
-                .andExpect(status().isOk())
-                .andReturn();
-        return body(result).get("accessToken").asText();
     }
 
     private JsonNode body(MvcResult result) throws Exception {

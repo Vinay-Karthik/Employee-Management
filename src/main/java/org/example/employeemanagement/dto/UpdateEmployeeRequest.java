@@ -13,6 +13,9 @@ import java.time.LocalDate;
 @Builder
 public class UpdateEmployeeRequest {
 
+   @Size(max = 100, message = "Keycloak ID must be at most 100 characters")
+   private String keycloakId;
+
    @Size(max = 30, message = "Employee code must be at most 30 characters")
    private String employeeCode;
 

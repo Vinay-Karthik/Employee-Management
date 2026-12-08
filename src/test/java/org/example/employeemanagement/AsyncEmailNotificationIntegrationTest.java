@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.example.employeemanagement.entity.Admin;
 import org.example.employeemanagement.entity.Role;
 import org.example.employeemanagement.repository.*;
+import org.example.employeemanagement.security.TestKeycloakJwtSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,7 +17,6 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.cache.CacheManager;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -36,15 +36,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AsyncEmailNotificationIntegrationTest {
 
     private static final String AUTHORIZATION = "Authorization";
+    private static final String ADMIN_KC_ID = "kc-admin-async";
 
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    @Autowired
-    private PasswordEncoder passwordEncoder;
 
     @Autowired
     private AdminRepository adminRepository;
@@ -79,20 +77,20 @@ class AsyncEmailNotificationIntegrationTest {
     private String adminToken;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         cleanAllData();
 
         adminRepository.save(Admin.builder()
+                .keycloakId(ADMIN_KC_ID)
                 .username("admin")
                 .name("Admin")
                 .email("admin@example.com")
-                .password(passwordEncoder.encode("adminpass123"))
                 .role(Role.ROLE_ADMIN)
                 .enabled(true)
                 .createdAt(Instant.now())
                 .build());
 
-        adminToken = login("admin", "adminpass123");
+        adminToken = TestKeycloakJwtSupport.token(ADMIN_KC_ID, "ADMIN");
     }
 
     @AfterEach
@@ -124,15 +122,15 @@ class AsyncEmailNotificationIntegrationTest {
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
+                                "keycloakId", "kc-nora",
                                 "username", "nora",
                                 "name", "Nora Foster",
                                 "email", "nora@example.com",
-                                "password", "password123",
                                 "hireDate", "2025-01-01"))))
                 .andExpect(status().isCreated())
                 .andReturn();
         long empId = body(empRes).get("employee_Id").asLong();
-        String noraToken = login("nora", "password123");
+        String noraToken = TestKeycloakJwtSupport.token("kc-nora", "EMPLOYEE");
 
         // 2. Apply & Approve leave 1 + Apply & Reject leave 2 -> logs LeaveDecisionEvent asynchronously
         MvcResult leave1 = mockMvc.perform(post("/leaves")
@@ -217,17 +215,6 @@ class AsyncEmailNotificationIntegrationTest {
             Thread.sleep(50);
         }
         return content;
-    }
-
-    private String login(String username, String password) throws Exception {
-        MvcResult result = mockMvc.perform(post("/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "username", username,
-                                "password", password))))
-                .andExpect(status().isOk())
-                .andReturn();
-        return objectMapper.readTree(result.getResponse().getContentAsString()).get("accessToken").asText();
     }
 
     private JsonNode body(MvcResult result) throws Exception {

@@ -6,6 +6,7 @@ import jakarta.persistence.EntityManagerFactory;
 import org.example.employeemanagement.entity.Admin;
 import org.example.employeemanagement.entity.Role;
 import org.example.employeemanagement.repository.*;
+import org.example.employeemanagement.security.TestKeycloakJwtSupport;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,7 +16,6 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,15 +37,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class UserCacheIntegrationTest {
 
     private static final String AUTHORIZATION = "Authorization";
+    private static final String ADMIN_KC_ID = "kc-admin-cache";
 
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    @Autowired
-    private PasswordEncoder passwordEncoder;
 
     @Autowired
     private AdminRepository adminRepository;
@@ -74,10 +72,10 @@ class UserCacheIntegrationTest {
         adminRepository.deleteAll();
 
         adminRepository.save(Admin.builder()
+                .keycloakId(ADMIN_KC_ID)
                 .username("admin")
                 .name("Admin")
                 .email("admin@example.com")
-                .password(passwordEncoder.encode("adminpass123"))
                 .role(Role.ROLE_ADMIN)
                 .enabled(true)
                 .createdAt(Instant.now())
@@ -86,14 +84,7 @@ class UserCacheIntegrationTest {
 
     @Test
     void cachesEmployeeAndAdminLookupAcrossRepeatedRequestsAndEvictsOnUpdateAndDelete() throws Exception {
-        MvcResult loginRes = mockMvc.perform(post("/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "username", "admin",
-                                "password", "adminpass123"))))
-                .andExpect(status().isOk())
-                .andReturn();
-        String adminToken = body(loginRes).get("accessToken").asText();
+        String adminToken = TestKeycloakJwtSupport.token(ADMIN_KC_ID, "ADMIN");
 
         MvcResult deptRes = mockMvc.perform(post("/departments")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
@@ -108,7 +99,7 @@ class UserCacheIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("ENG"));
 
-        assertNotNull(Objects.requireNonNull(cacheManager.getCache("admins")).get("admin"));
+        assertNotNull(Objects.requireNonNull(cacheManager.getCache("admins")).get("kc:" + ADMIN_KC_ID));
         assertNotNull(Objects.requireNonNull(cacheManager.getCache("departments")).get(deptId));
 
         Statistics stats = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
@@ -128,17 +119,19 @@ class UserCacheIntegrationTest {
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
+                                "keycloakId", "kc-alice-cache",
                                 "username", "alice",
                                 "name", "Alice",
                                 "email", "alice@example.com",
-                                "password", "password123",
                                 "hireDate", "2025-01-15"))))
                 .andExpect(status().isCreated())
                 .andReturn();
         long empId = body(empRes).get("employee_Id").asLong();
 
         employeeRepository.findByUsername("alice");
+        employeeRepository.findByKeycloakId("kc-alice-cache");
         assertNotNull(Objects.requireNonNull(cacheManager.getCache("users")).get("alice"));
+        assertNotNull(Objects.requireNonNull(cacheManager.getCache("users")).get("kc:kc-alice-cache"));
 
         mockMvc.perform(put("/employees/assign-department")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
@@ -149,6 +142,7 @@ class UserCacheIntegrationTest {
                 .andExpect(status().isOk());
 
         assertNull(Objects.requireNonNull(cacheManager.getCache("users")).get("alice"));
+        assertNull(Objects.requireNonNull(cacheManager.getCache("users")).get("kc:kc-alice-cache"));
 
         // Deleting department evicts "departments" cache entry.
         mockMvc.perform(delete("/employees/" + empId).header(AUTHORIZATION, "Bearer " + adminToken))

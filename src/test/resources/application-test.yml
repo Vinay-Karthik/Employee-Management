@@ -1,4 +1,4 @@
-# Test profile: in-memory H2 database so tests do not need a running MySQL server.
+# Test profile: in-memory H2 database so tests do not need a running MySQL or Keycloak server.
 spring:
   jackson:
     default-property-inclusion: non_null
@@ -18,11 +18,9 @@ spring:
       ddl-auto: validate
     show-sql: false
 
-security:
-  jwt:
-    secret: dGVzdC1zZWNyZXQta2V5LWZvci1qdW5pdC10ZXN0cy0xMjM0NTY3OA==
-    access-expiration-ms: 900000
-    issuer: employee-management-test
+keycloak:
+  admin:
+    enabled: false
 
 attendance:
   late-threshold: "09:00:00"

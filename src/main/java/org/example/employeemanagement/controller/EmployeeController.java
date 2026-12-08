@@ -16,8 +16,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Map;
-
 @RestController
 @RequestMapping("/employees")
 @AllArgsConstructor
@@ -91,15 +89,6 @@ public class EmployeeController {
            @Valid @RequestBody UpdateProfileRequest request,
            @AuthenticationPrincipal EmployeeUserDetails currentUser) {
       return ResponseEntity.ok(employeeService.updateMyProfile(request, currentUser));
-   }
-
-   @PostMapping("/me/change-password")
-   @PreAuthorize("hasRole('EMPLOYEE')")
-   public ResponseEntity<Map<String, String>> changeMyPassword(
-           @Valid @RequestBody ChangePasswordRequest request,
-           @AuthenticationPrincipal EmployeeUserDetails currentUser) {
-      employeeService.changeMyPassword(request, currentUser);
-      return ResponseEntity.ok(Map.of("message", "Password updated successfully"));
    }
 
    @DeleteMapping("/{id}")

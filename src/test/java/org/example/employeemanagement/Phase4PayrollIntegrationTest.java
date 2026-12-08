@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.example.employeemanagement.entity.Admin;
 import org.example.employeemanagement.entity.Role;
 import org.example.employeemanagement.repository.*;
+import org.example.employeemanagement.security.TestKeycloakJwtSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,7 +14,6 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -32,15 +32,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class Phase4PayrollIntegrationTest {
 
     private static final String AUTHORIZATION = "Authorization";
+    private static final String ADMIN_KC_ID = "kc-admin-p4";
 
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    @Autowired
-    private PasswordEncoder passwordEncoder;
 
     @Autowired
     private AdminRepository adminRepository;
@@ -75,20 +73,20 @@ class Phase4PayrollIntegrationTest {
     private String adminToken;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         cleanAllData();
 
         adminRepository.save(Admin.builder()
+                .keycloakId(ADMIN_KC_ID)
                 .username("admin")
                 .name("Admin")
                 .email("admin@example.com")
-                .password(passwordEncoder.encode("adminpass123"))
                 .role(Role.ROLE_ADMIN)
                 .enabled(true)
                 .createdAt(Instant.now())
                 .build());
 
-        adminToken = login("admin", "adminpass123");
+        adminToken = TestKeycloakJwtSupport.token(ADMIN_KC_ID, "ADMIN");
     }
 
     @AfterEach
@@ -116,12 +114,12 @@ class Phase4PayrollIntegrationTest {
     @Test
     void endToEndEmployeePayrollGenerationRetrievalAndAccessControl() throws Exception {
         long deptId = createDepartment("Engineering", "ENG");
-        long fullEmpId = createEmployee("alice", "Alice Full", "alice@example.com", "2025-01-01", deptId);
+        long fullEmpId = createEmployee("kc-alice-p4", "alice", "Alice Full", "alice@example.com", "2025-01-01", deptId);
         // Mid-month hire on 2026-11-16 (Monday) -> 10 of 20 working days active when Nov 26 is holiday
-        long midHireId = createEmployee("bob", "Bob MidHire", "bob@example.com", "2026-11-16", deptId);
+        long midHireId = createEmployee("kc-bob-p4", "bob", "Bob MidHire", "bob@example.com", "2026-11-16", deptId);
 
-        String aliceToken = login("alice", "password123");
-        String bobToken = login("bob", "password123");
+        String aliceToken = TestKeycloakJwtSupport.token("kc-alice-p4", "EMPLOYEE");
+        String bobToken = TestKeycloakJwtSupport.token("kc-bob-p4", "EMPLOYEE");
 
         // Configure salary structures (non-admin blocked on PUT & viewing other's salary structure)
         mockMvc.perform(put("/employees/" + fullEmpId + "/salary-structure")
@@ -316,31 +314,20 @@ class Phase4PayrollIntegrationTest {
         return body(result).get("department_id").asLong();
     }
 
-    private long createEmployee(String username, String name, String email, String hireDate, Long departmentId) throws Exception {
+    private long createEmployee(String keycloakId, String username, String name, String email, String hireDate, Long departmentId) throws Exception {
         MvcResult result = mockMvc.perform(post("/employees")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
+                                "keycloakId", keycloakId,
                                 "username", username,
                                 "name", name,
                                 "email", email,
-                                "password", "password123",
                                 "hireDate", hireDate,
                                 "departmentId", departmentId))))
                 .andExpect(status().isCreated())
                 .andReturn();
         return body(result).get("employee_Id").asLong();
-    }
-
-    private String login(String username, String password) throws Exception {
-        MvcResult result = mockMvc.perform(post("/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "username", username,
-                                "password", password))))
-                .andExpect(status().isOk())
-                .andReturn();
-        return body(result).get("accessToken").asText();
     }
 
     private JsonNode body(MvcResult result) throws Exception {

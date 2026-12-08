@@ -13,6 +13,9 @@ import java.time.LocalDate;
 @Builder
 public class CreateEmployeeRequest {
 
+   @Size(max = 100, message = "Keycloak ID must be at most 100 characters")
+   private String keycloakId;
+
    @Size(max = 30, message = "Employee code must be at most 30 characters")
    private String employeeCode;
 
@@ -20,8 +23,7 @@ public class CreateEmployeeRequest {
    @Size(min = 3, max = 50, message = "Username must be between 3 and 50 characters")
    private String username;
 
-   @NotBlank(message = "Password is required")
-   @Size(min = 8, max = 72, message = "Password must be between 8 and 72 characters")
+   @Pattern(regexp = "^$|.{6,100}", message = "Password must be between 6 and 100 characters")
    private String password;
 
    @NotBlank(message = "Employee name is required")

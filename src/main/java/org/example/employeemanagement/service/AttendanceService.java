@@ -13,17 +13,17 @@ import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.mapper.AttendanceMapper;
 import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
-import org.example.employeemanagement.repository.HolidayRepository;
 import org.example.employeemanagement.repository.LeaveRequestRepository;
+import org.example.employeemanagement.security.AccessPolicy;
 import org.example.employeemanagement.security.EmployeeUserDetails;
+import org.example.employeemanagement.service.calendar.WorkCalendarService;
+import org.example.employeemanagement.util.StringNormalizer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -31,17 +31,19 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 @Service
 @Transactional
 @RequiredArgsConstructor
 public class AttendanceService {
 
+   private static final String ACCESS_DENIED_MESSAGE = "You do not have permission to access another user's attendance";
+
    private final AttendanceRepository attendanceRepository;
    private final EmployeeRepository employeeRepository;
-   private final HolidayRepository holidayRepository;
    private final LeaveRequestRepository leaveRequestRepository;
+   private final WorkCalendarService workCalendarService;
+   private final AccessPolicy accessPolicy;
    private final AttendanceMapper attendanceMapper;
 
    @Value("${attendance.late-threshold:09:00:00}")
@@ -65,7 +67,7 @@ public class AttendanceService {
    public Page<AttendanceDto> getByEmployee(Long employeeId, Pageable pageable, EmployeeUserDetails currentUser) {
       Employee emp = employeeRepository.findById(employeeId)
               .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", employeeId));
-      checkEmployeeAccess(emp, currentUser);
+      accessPolicy.requireAdminOrSelf(emp.getId(), currentUser, ACCESS_DENIED_MESSAGE);
       return attendanceRepository.findByEmployeeIdWithDetails(employeeId, pageable).map(attendanceMapper::toDto);
    }
 
@@ -73,7 +75,7 @@ public class AttendanceService {
    public AttendanceDto getById(Long id, EmployeeUserDetails currentUser) {
       Attendance attendance = attendanceRepository.findByIdWithDetails(id)
               .orElseThrow(() -> new ResourceNotFoundException("Attendance", "id", id));
-      checkEmployeeAccess(attendance.getEmployee(), currentUser);
+      accessPolicy.requireAdminOrSelf(attendance.getEmployee().getId(), currentUser, ACCESS_DENIED_MESSAGE);
       return attendanceMapper.toDto(attendance);
    }
 
@@ -85,33 +87,17 @@ public class AttendanceService {
            EmployeeUserDetails currentUser) {
       Employee emp = employeeRepository.findById(employeeId)
               .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", employeeId));
-      checkEmployeeAccess(emp, currentUser);
+      accessPolicy.requireAdminOrSelf(emp.getId(), currentUser, ACCESS_DENIED_MESSAGE);
 
       LocalDate now = LocalDate.now();
-      int targetYear = now.getYear();
-      if (year != null) {
-         targetYear = year;
-      }
-      int targetMonth = now.getMonthValue();
-      if (month != null) {
-         targetMonth = month;
-      }
+      int targetYear = year != null ? year : now.getYear();
+      int targetMonth = month != null ? month : now.getMonthValue();
 
       YearMonth ym = YearMonth.of(targetYear, targetMonth);
       LocalDate start = ym.atDay(1);
       LocalDate end = ym.atEndOfMonth();
 
-      Set<LocalDate> holidayDates = holidayRepository.findByHolidayDateBetween(start, end).stream()
-              .map(Holiday::getHolidayDate)
-              .collect(Collectors.toSet());
-
-      int workingDaysInMonth = 0;
-      for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
-         DayOfWeek dow = d.getDayOfWeek();
-         if (dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY && !holidayDates.contains(d)) {
-            workingDaysInMonth++;
-         }
-      }
+      int workingDaysInMonth = workCalendarService.countWorkingDays(start, end);
 
       List<Attendance> records = attendanceRepository.findByEmployeeIdAndDateBetween(employeeId, start, end);
 
@@ -164,7 +150,7 @@ public class AttendanceService {
    public AttendanceDto checkIn(CheckInRequest req, EmployeeUserDetails currentUser) {
       Employee emp = employeeRepository.findByIdWithDetails(req.getEmployeeId())
               .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", req.getEmployeeId()));
-      checkEmployeeAccess(emp, currentUser);
+      accessPolicy.requireAdminOrSelf(emp.getId(), currentUser, ACCESS_DENIED_MESSAGE);
 
       if (!emp.isEnabled() || emp.getEmploymentStatus() == EmploymentStatus.TERMINATED) {
          throw new IllegalStateException("Cannot record attendance for a terminated or disabled employee");
@@ -174,10 +160,9 @@ public class AttendanceService {
          throw new DuplicateResourceException("Attendance already recorded for employee on " + req.getDate());
       }
 
-      AttendanceStatus status = AttendanceStatus.PRESENT;
-      if (req.getCheckIn().isAfter(lateThreshold)) {
-         status = AttendanceStatus.LATE;
-      }
+      AttendanceStatus status = req.getCheckIn().isAfter(lateThreshold)
+              ? AttendanceStatus.LATE
+              : AttendanceStatus.PRESENT;
 
       Attendance a = Attendance.builder()
               .employee(emp)
@@ -193,7 +178,7 @@ public class AttendanceService {
    public AttendanceDto checkOut(CheckOutRequest req, EmployeeUserDetails currentUser) {
       Employee emp = employeeRepository.findById(req.getEmployeeId())
               .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", req.getEmployeeId()));
-      checkEmployeeAccess(emp, currentUser);
+      accessPolicy.requireAdminOrSelf(emp.getId(), currentUser, ACCESS_DENIED_MESSAGE);
 
       Attendance a = attendanceRepository.findByEmployeeIdAndDateWithDetails(req.getEmployeeId(), req.getDate())
               .orElseThrow(() -> new ResourceNotFoundException(
@@ -244,7 +229,7 @@ public class AttendanceService {
               .status(req.getStatus())
               .workMinutes(workMinutes)
               .overtimeMinutes(overtimeMinutes)
-              .notes(trimToNull(req.getNotes()))
+              .notes(StringNormalizer.trimToNull(req.getNotes()))
               .markedBy(currentUser.getUsername())
               .build();
 
@@ -260,7 +245,7 @@ public class AttendanceService {
       a.setCheckIn(req.getCheckIn());
       a.setCheckOut(req.getCheckOut());
       a.setStatus(req.getStatus());
-      a.setNotes(trimToNull(req.getNotes()));
+      a.setNotes(StringNormalizer.trimToNull(req.getNotes()));
       a.setMarkedBy(currentUser.getUsername());
 
       if (req.getCheckIn() != null && req.getCheckOut() != null) {
@@ -283,11 +268,7 @@ public class AttendanceService {
    }
 
    public int markAbsentForDate(LocalDate date) {
-      DayOfWeek dow = date.getDayOfWeek();
-      if (dow == DayOfWeek.SATURDAY || dow == DayOfWeek.SUNDAY) {
-         return 0;
-      }
-      if (holidayRepository.existsByHolidayDate(date)) {
+      if (!workCalendarService.isWorkingDay(date)) {
          return 0;
       }
 
@@ -325,22 +306,5 @@ public class AttendanceService {
       if (checkIn != null && checkOut != null && !checkOut.isAfter(checkIn)) {
          throw new IllegalArgumentException("Check-out time must be after check-in time");
       }
-   }
-
-   private void checkEmployeeAccess(Employee employee, EmployeeUserDetails currentUser) {
-      if (currentUser.getRole() != Role.ROLE_ADMIN && !employee.getId().equals(currentUser.getId())) {
-         throw new AccessDeniedException("You do not have permission to access another user's attendance");
-      }
-   }
-
-   private String trimToNull(String value) {
-      if (value == null) {
-         return null;
-      }
-      String trimmed = value.trim();
-      if (trimmed.isEmpty()) {
-         return null;
-      }
-      return trimmed;
    }
 }

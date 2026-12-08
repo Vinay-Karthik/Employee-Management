@@ -11,12 +11,11 @@ import org.example.employeemanagement.repository.AdminRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
 import org.example.employeemanagement.security.EmployeeUserDetails;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.Locale;
 
 @Service
 @Transactional
@@ -39,13 +38,17 @@ public class AdminService {
         return adminMapper.toDto(admin);
     }
 
-    @CacheEvict(cacheNames = "admins", key = "#result.username")
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "admins", key = "#result.username"),
+            @CacheEvict(cacheNames = "admins", key = "'kc:' + #result.keycloakId", condition = "#result.keycloakId != null")
+    })
     public AdminDto updateMyProfile(UpdateAdminProfileRequest request, EmployeeUserDetails currentUser) {
         Admin admin = adminRepository.findById(currentUser.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Admin", "id", currentUser.getId()));
 
         String email = request.getEmail().trim().toLowerCase();
-        if (adminRepository.existsByEmailIgnoreCase(email) || employeeRepository.existsByEmailIgnoreCase(email)) {
+        if (adminRepository.existsByEmailIgnoreCaseAndIdNot(email, admin.getId())
+                || employeeRepository.existsByEmailIgnoreCase(email)) {
             throw new DuplicateResourceException("Email is already registered: " + email);
         }
         admin.setName(request.getName().trim());

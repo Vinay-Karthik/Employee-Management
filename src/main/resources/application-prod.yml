@@ -1,5 +1,5 @@
 # Production profile - activates with: --spring.profiles.active=prod
-# Database credentials and JWT secret MUST be supplied via environment variables
+# Database credentials and Keycloak issuer URI MUST be supplied via environment variables
 spring:
   datasource:
     url: ${DB_URL}
@@ -22,12 +22,20 @@ spring:
       hibernate:
         format_sql: false
 
-# JWT authentication - secret MUST be supplied by the environment in production
-security:
-  jwt:
-    secret: ${JWT_SECRET}
-    access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:900000}
-    issuer: ${JWT_ISSUER:employee-management}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI}
+
+keycloak:
+  admin:
+    enabled: ${KEYCLOAK_ADMIN_ENABLED:false}
+    server-url: ${KEYCLOAK_SERVER_URL:}
+    realm: ${KEYCLOAK_REALM:employee-management}
+    client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:}
+    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}
+    scope: ${KEYCLOAK_ADMIN_SCOPE:}
 
 # Production logging - less verbose, structured
 logging:

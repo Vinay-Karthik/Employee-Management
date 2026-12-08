@@ -8,6 +8,7 @@ import org.example.employeemanagement.repository.AdminRepository;
 import org.example.employeemanagement.repository.AttendanceRepository;
 import org.example.employeemanagement.repository.DepartmentRepository;
 import org.example.employeemanagement.repository.EmployeeRepository;
+import org.example.employeemanagement.security.TestKeycloakJwtSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +16,6 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -38,15 +38,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class DomainLinkingIntegrationTest {
 
     private static final String AUTHORIZATION = "Authorization";
+    private static final String ADMIN_KC_ID = "kc-admin-domain";
 
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    @Autowired
-    private PasswordEncoder passwordEncoder;
 
     @Autowired
     private AdminRepository adminRepository;
@@ -66,7 +64,7 @@ class DomainLinkingIntegrationTest {
     private String adminToken;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         cacheManager.getCacheNames().forEach(name -> Objects.requireNonNull(cacheManager.getCache(name)).clear());
         attendanceRepository.deleteAll();
         employeeRepository.deleteAll();
@@ -74,27 +72,27 @@ class DomainLinkingIntegrationTest {
         departmentRepository.deleteAll();
 
         adminRepository.save(Admin.builder()
+                .keycloakId(ADMIN_KC_ID)
                 .username("admin")
                 .name("Admin")
                 .email("admin@example.com")
-                .password(passwordEncoder.encode("adminpass123"))
                 .role(Role.ROLE_ADMIN)
                 .enabled(true)
                 .createdAt(Instant.now())
                 .build());
 
-        adminToken = loginAndGetToken("admin", "adminpass123");
+        adminToken = TestKeycloakJwtSupport.token(ADMIN_KC_ID, "ADMIN");
     }
 
     @Test
     void nonAdminCanOnlyAccessOwnEmployeeDetailsAndCannotViewOtherUsers() throws Exception {
-        long aliceEmpId = createEmployee("alice", "Alice", "alice@example.com", "password123", "2025-01-15");
-        long bobEmpId = createEmployee("bob", "Bob", "bob@example.com", "password123", "2025-01-15");
+        long aliceEmpId = createEmployee("kc-alice", "alice", "Alice", "alice@example.com", "2025-01-15");
+        long bobEmpId = createEmployee("kc-bob", "bob", "Bob", "bob@example.com", "2025-01-15");
 
         long deptId = createDepartment("Engineering", "eng");
         assignDepartment(aliceEmpId, deptId);
 
-        String aliceToken = loginAndGetToken("alice", "password123");
+        String aliceToken = TestKeycloakJwtSupport.token("kc-alice", "EMPLOYEE");
 
         // Non-admin GET /employees returns only their own employee record.
         mockMvc.perform(get("/employees").header(AUTHORIZATION, "Bearer " + aliceToken))
@@ -124,7 +122,7 @@ class DomainLinkingIntegrationTest {
 
     @Test
     void employeeCreateValidatesRequiredFieldsAndAdminAssignsDepartmentWithOnlyIds() throws Exception {
-        long empId = createEmployee("johndoe", "John Doe", "john.doe@example.com", "password123", "2025-01-15");
+        long empId = createEmployee("kc-johndoe", "johndoe", "John Doe", "john.doe@example.com", "2025-01-15");
         assertEquals(1, employeeRepository.count());
 
         // Missing required fields on POST /employees fail Bean Validation with 400 Bad Request.
@@ -140,10 +138,10 @@ class DomainLinkingIntegrationTest {
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
+                                "keycloakId", "kc-johnclone",
                                 "username", "johnclone",
                                 "name", "John Clone",
                                 "email", "JOHN.DOE@example.com",
-                                "password", "password123",
                                 "hireDate", "2025-01-15"))))
                 .andExpect(status().isConflict());
 
@@ -173,7 +171,7 @@ class DomainLinkingIntegrationTest {
                 .andExpect(status().isBadRequest());
 
         // Non-admin cannot call PUT /employees/assign-department (403 Forbidden with clear message).
-        String johnToken = loginAndGetToken("johndoe", "password123");
+        String johnToken = TestKeycloakJwtSupport.token("kc-johndoe", "EMPLOYEE");
         mockMvc.perform(put("/employees/assign-department")
                         .header(AUTHORIZATION, "Bearer " + johnToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -189,8 +187,8 @@ class DomainLinkingIntegrationTest {
     @Test
     void attendanceEnforcesOwnershipForNonAdminAndTimeAndDeleteConstraints() throws Exception {
         long deptId = createDepartment("Payroll", "PAY");
-        long carolId = createEmployee("carol", "Carol", "carol.hr@example.com", "password123", "2025-02-01");
-        long bobId = createEmployee("bob", "Bob", "bob@example.com", "password123", "2025-02-01");
+        long carolId = createEmployee("kc-carol", "carol", "Carol", "carol.hr@example.com", "2025-02-01");
+        long bobId = createEmployee("kc-bob", "bob", "Bob", "bob@example.com", "2025-02-01");
         assignDepartment(carolId, deptId);
         assignDepartment(bobId, deptId);
 
@@ -211,7 +209,7 @@ class DomainLinkingIntegrationTest {
                                 "checkOut", "17:30:00"))))
                 .andExpect(status().isBadRequest());
 
-        String carolToken = loginAndGetToken("carol", "password123");
+        String carolToken = TestKeycloakJwtSupport.token("kc-carol", "EMPLOYEE");
 
         // Carol can check in for herself.
         MvcResult carolAtt = mockMvc.perform(post("/attendance/check-in")
@@ -355,8 +353,8 @@ class DomainLinkingIntegrationTest {
 
     @Test
     void attendanceWorksForEmployeeWithoutDepartment() throws Exception {
-        long noDeptEmpId = createEmployee("nodept", "No Dept", "nodept@example.com", "password123", "2025-02-01");
-        String noDeptToken = loginAndGetToken("nodept", "password123");
+        long noDeptEmpId = createEmployee("kc-nodept", "nodept", "No Dept", "nodept@example.com", "2025-02-01");
+        String noDeptToken = TestKeycloakJwtSupport.token("kc-nodept", "EMPLOYEE");
 
         mockMvc.perform(post("/attendance/check-in")
                         .header(AUTHORIZATION, "Bearer " + noDeptToken)
@@ -405,16 +403,6 @@ class DomainLinkingIntegrationTest {
                 .andExpect(jsonPath("$.status").value(404));
     }
 
-    private String loginAndGetToken(String username, String password) throws Exception {
-        MvcResult result = mockMvc.perform(post("/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                Map.of("username", username, "password", password))))
-                .andExpect(status().isOk())
-                .andReturn();
-        return body(result).get("accessToken").asText();
-    }
-
     private long createDepartment(String name, String code) throws Exception {
         MvcResult result = mockMvc.perform(post("/departments")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
@@ -425,15 +413,15 @@ class DomainLinkingIntegrationTest {
         return body(result).get("department_id").asLong();
     }
 
-    private long createEmployee(String username, String name, String email, String password, String hireDate) throws Exception {
+    private long createEmployee(String keycloakId, String username, String name, String email, String hireDate) throws Exception {
         MvcResult result = mockMvc.perform(post("/employees")
                         .header(AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
+                                "keycloakId", keycloakId,
                                 "username", username,
                                 "name", name,
                                 "email", email,
-                                "password", password,
                                 "hireDate", hireDate))))
                 .andExpect(status().isCreated())
                 .andReturn();

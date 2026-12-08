@@ -34,10 +34,10 @@ class EmployeeUserDetailsTest {
     void wrapsAdminAndEmployeeAsUserDetailsPrincipal() {
         Admin admin = Admin.builder()
                 .id(7L)
+                .keycloakId("kc-alice-7")
                 .username("alice")
                 .name("Alice Admin")
                 .email("alice@example.com")
-                .password("encoded-pass")
                 .role(Role.ROLE_ADMIN)
                 .enabled(false)
                 .build();
@@ -48,8 +48,9 @@ class EmployeeUserDetailsTest {
         assertNull(adminDetails.getEmployee());
         assertTrue(adminDetails.isAdmin());
         assertEquals(7L, adminDetails.getId());
+        assertEquals("kc-alice-7", adminDetails.getKeycloakId());
         assertEquals("alice", adminDetails.getUsername());
-        assertEquals("encoded-pass", adminDetails.getPassword());
+        assertNull(adminDetails.getPassword());
         assertEquals(Role.ROLE_ADMIN, adminDetails.getRole());
         assertFalse(adminDetails.isEnabled());
         assertTrue(adminDetails.isAccountNonExpired());
@@ -60,8 +61,8 @@ class EmployeeUserDetailsTest {
 
         Employee employee = Employee.builder()
                 .id(12L)
+                .keycloakId("kc-bob-12")
                 .username("bob")
-                .password("emp-pass")
                 .role(Role.ROLE_EMPLOYEE)
                 .enabled(true)
                 .build();
@@ -70,44 +71,45 @@ class EmployeeUserDetailsTest {
         assertSame(employee, empDetails.getEmployee());
         assertNull(empDetails.getAdmin());
         assertFalse(empDetails.isAdmin());
+        assertEquals("kc-bob-12", empDetails.getKeycloakId());
         assertEquals(Role.ROLE_EMPLOYEE, empDetails.getRole());
     }
 
     @Test
-    void userDetailsServiceLoadsAdminOrEmployeeAndThrowsWhenMissing() {
+    void userDetailsServiceLoadsByKeycloakIdAndThrowsWhenMissing() {
         Admin admin = Admin.builder()
                 .id(3L)
+                .keycloakId("kc-superadmin")
                 .username("superadmin")
-                .password("pw-admin")
                 .role(Role.ROLE_ADMIN)
                 .enabled(true)
                 .build();
 
         Employee employee = Employee.builder()
                 .id(12L)
+                .keycloakId("kc-bob")
                 .username("bob")
-                .password("pw")
                 .role(Role.ROLE_EMPLOYEE)
                 .enabled(true)
                 .build();
 
-        when(adminRepository.findByUsername("superadmin")).thenReturn(Optional.of(admin));
-        when(employeeRepository.findByUsername("bob")).thenReturn(Optional.of(employee));
-        when(adminRepository.findByUsername("missing")).thenReturn(Optional.empty());
-        when(employeeRepository.findByUsername("missing")).thenReturn(Optional.empty());
+        when(adminRepository.findByKeycloakId("kc-superadmin")).thenReturn(Optional.of(admin));
+        when(employeeRepository.findByKeycloakId("kc-bob")).thenReturn(Optional.of(employee));
+        when(adminRepository.findByKeycloakId("kc-missing")).thenReturn(Optional.empty());
+        when(employeeRepository.findByKeycloakId("kc-missing")).thenReturn(Optional.empty());
 
-        UserDetails loadedAdmin = userDetailsService.loadEmployeeUserByUsername("superadmin", "ROLE_ADMIN");
+        UserDetails loadedAdmin = userDetailsService.loadEmployeeUserByKeycloakId("kc-superadmin", Role.ROLE_ADMIN);
         EmployeeUserDetails typedAdmin = assertInstanceOf(EmployeeUserDetails.class, loadedAdmin);
         assertEquals(3L, typedAdmin.getId());
         assertTrue(typedAdmin.isAdmin());
 
-        UserDetails loadedEmployee = userDetailsService.loadEmployeeUserByUsername("bob", "ROLE_EMPLOYEE");
+        UserDetails loadedEmployee = userDetailsService.loadEmployeeUserByKeycloakId("kc-bob", Role.ROLE_EMPLOYEE);
         EmployeeUserDetails typedEmp = assertInstanceOf(EmployeeUserDetails.class, loadedEmployee);
         assertEquals(12L, typedEmp.getId());
         assertFalse(typedEmp.isAdmin());
         assertEquals(Role.ROLE_EMPLOYEE, typedEmp.getRole());
 
         assertThrows(UsernameNotFoundException.class,
-                () -> userDetailsService.loadUserByUsername("missing"));
+                () -> userDetailsService.loadEmployeeUserByKeycloakId("kc-missing"));
     }
 }

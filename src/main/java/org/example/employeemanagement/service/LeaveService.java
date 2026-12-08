@@ -3,43 +3,46 @@ package org.example.employeemanagement.service;
 import lombok.RequiredArgsConstructor;
 import org.example.employeemanagement.dto.*;
 import org.example.employeemanagement.entity.*;
-import org.example.employeemanagement.event.LeaveDecisionEvent;
 import org.example.employeemanagement.exception.ResourceNotFoundException;
 import org.example.employeemanagement.mapper.LeaveMapper;
-import org.example.employeemanagement.repository.*;
+import org.example.employeemanagement.repository.EmployeeRepository;
+import org.example.employeemanagement.repository.LeaveBalanceRepository;
+import org.example.employeemanagement.repository.LeavePolicyRepository;
+import org.example.employeemanagement.repository.LeaveRequestRepository;
+import org.example.employeemanagement.security.AccessPolicy;
 import org.example.employeemanagement.security.EmployeeUserDetails;
+import org.example.employeemanagement.service.calendar.WorkCalendarService;
+import org.example.employeemanagement.service.leave.state.LeaveLifecycleCoordinator;
+import org.example.employeemanagement.service.leave.state.LeaveRequestState;
+import org.example.employeemanagement.service.leave.state.LeaveStateRegistry;
+import org.example.employeemanagement.util.StringNormalizer;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.*;
-import java.util.stream.Collectors;
+import java.util.List;
+import java.util.Optional;
 
 @Service
 @Transactional
 @RequiredArgsConstructor
 public class LeaveService {
 
-    private static final String LEAVE_ATTENDANCE_MARKER = "LEAVE_SYSTEM";
-
     private final LeavePolicyRepository leavePolicyRepository;
     private final LeaveBalanceRepository leaveBalanceRepository;
     private final LeaveRequestRepository leaveRequestRepository;
     private final EmployeeRepository employeeRepository;
-    private final AdminRepository adminRepository;
-    private final HolidayRepository holidayRepository;
-    private final AttendanceRepository attendanceRepository;
-    private final ApplicationEventPublisher eventPublisher;
+    private final WorkCalendarService workCalendarService;
+    private final LeaveStateRegistry leaveStateRegistry;
+    private final LeaveLifecycleCoordinator lifecycleCoordinator;
+    private final AccessPolicy accessPolicy;
     private final LeaveMapper leaveMapper;
 
     @Transactional(readOnly = true)
@@ -67,14 +70,12 @@ public class LeaveService {
             Long employeeId,
             Integer year,
             EmployeeUserDetails currentUser) {
-        if (currentUser.getRole() != Role.ROLE_ADMIN && !employeeId.equals(currentUser.getId())) {
-            throw new AccessDeniedException("You do not have permission to view another employee's leave balances");
-        }
+        accessPolicy.requireAdminOrSelf(
+                employeeId,
+                currentUser,
+                "You do not have permission to view another employee's leave balances");
 
-        int targetYear = LocalDate.now().getYear();
-        if (year != null) {
-            targetYear = year;
-        }
+        int targetYear = year != null ? year : LocalDate.now().getYear();
         Employee employee = employeeRepository.findById(employeeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", employeeId));
 
@@ -99,10 +100,7 @@ public class LeaveService {
     }
 
     public int initializeBalancesForYear(Integer year) {
-        int targetYear = LocalDate.now().getYear();
-        if (year != null) {
-            targetYear = year;
-        }
+        int targetYear = year != null ? year : LocalDate.now().getYear();
         List<LeavePolicy> policies = leavePolicyRepository.findAll();
         List<Employee> employees = employeeRepository.findAll();
         int created = 0;
@@ -123,19 +121,7 @@ public class LeaveService {
     }
 
     public LeaveRequestDto apply(ApplyLeaveRequest request, EmployeeUserDetails currentUser) {
-        Long requestedEmployeeId = request.getEmployeeId();
-        final Long targetEmployeeId;
-        if (requestedEmployeeId == null) {
-            if (currentUser.isAdmin()) {
-                throw new IllegalArgumentException("employeeId is required when applying for leave as an admin");
-            }
-            targetEmployeeId = currentUser.getId();
-        } else {
-            if (!currentUser.isAdmin() && !requestedEmployeeId.equals(currentUser.getId())) {
-                throw new AccessDeniedException("You do not have permission to apply leave for another employee");
-            }
-            targetEmployeeId = requestedEmployeeId;
-        }
+        Long targetEmployeeId = resolveApplicantEmployeeId(request, currentUser);
 
         Employee employee = employeeRepository.findByIdWithDetails(targetEmployeeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", targetEmployeeId));
@@ -146,27 +132,16 @@ public class LeaveService {
 
         LocalDate startDate = request.getStartDate();
         LocalDate endDate = request.getEndDate();
-        if (endDate.isBefore(startDate)) {
-            throw new IllegalArgumentException("End date must not be before start date");
-        }
-        if (request.isHalfDay() && !startDate.equals(endDate)) {
-            throw new IllegalArgumentException("Half-day leave must start and end on the same date");
-        }
-        if (startDate.getYear() != endDate.getYear()) {
-            throw new IllegalArgumentException("Leave requests cannot span across calendar years");
-        }
+        validateLeaveDateRange(startDate, endDate, request.isHalfDay());
 
-        List<LocalDate> workingDates = getWorkingDates(startDate, endDate);
+        List<LocalDate> workingDates = workCalendarService.getWorkingDates(startDate, endDate);
         if (workingDates.isEmpty()) {
             throw new IllegalArgumentException("Leave request contains no working days (only weekends or holidays)");
         }
 
-        BigDecimal totalDays;
-        if (request.isHalfDay()) {
-            totalDays = BigDecimal.valueOf(0.50).setScale(2, RoundingMode.HALF_UP);
-        } else {
-            totalDays = BigDecimal.valueOf(workingDates.size()).setScale(2, RoundingMode.HALF_UP);
-        }
+        BigDecimal totalDays = request.isHalfDay()
+                ? BigDecimal.valueOf(0.50).setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.valueOf(workingDates.size()).setScale(2, RoundingMode.HALF_UP);
 
         if (leaveRequestRepository.existsOverlappingRequest(
                 employee.getId(), startDate, endDate, List.of(LeaveStatus.PENDING, LeaveStatus.APPROVED))) {
@@ -176,29 +151,20 @@ public class LeaveService {
         LeavePolicy policy = leavePolicyRepository.findByLeaveType(request.getLeaveType())
                 .orElseThrow(() -> new ResourceNotFoundException("LeavePolicy", "leaveType", request.getLeaveType()));
 
-        int leaveYear = startDate.getYear();
-        LeaveBalance balance = getOrCreateBalance(employee, request.getLeaveType(), leaveYear, policy);
+        LeaveBalance balance = getOrCreateBalance(employee, request.getLeaveType(), startDate.getYear(), policy);
 
         if (request.getLeaveType() != LeaveType.UNPAID && balance.getRemainingDays().compareTo(totalDays) < 0) {
             throw new IllegalStateException("Insufficient " + request.getLeaveType()
                     + " leave balance: available=" + balance.getRemainingDays() + ", requested=" + totalDays);
         }
 
-        LeaveStatus initialStatus = LeaveStatus.APPROVED;
-        if (policy.isRequiresApproval()) {
-            initialStatus = LeaveStatus.PENDING;
-        }
+        LeaveStatus initialStatus = policy.isRequiresApproval() ? LeaveStatus.PENDING : LeaveStatus.APPROVED;
         if (initialStatus == LeaveStatus.PENDING) {
             balance.setPendingDays(balance.getPendingDays().add(totalDays));
         } else {
             balance.setUsedDays(balance.getUsedDays().add(totalDays));
         }
         leaveBalanceRepository.save(balance);
-
-        Instant decidedAt = null;
-        if (initialStatus == LeaveStatus.APPROVED) {
-            decidedAt = Instant.now();
-        }
 
         LeaveRequest leaveRequest = LeaveRequest.builder()
                 .employee(employee)
@@ -207,98 +173,38 @@ public class LeaveService {
                 .endDate(endDate)
                 .halfDay(request.isHalfDay())
                 .totalDays(totalDays)
-                .reason(trimToNull(request.getReason()))
+                .reason(StringNormalizer.trimToNull(request.getReason()))
                 .status(initialStatus)
-                .decidedAt(decidedAt)
+                .decidedAt(initialStatus == LeaveStatus.APPROVED ? Instant.now() : null)
                 .build();
 
         LeaveRequest saved = leaveRequestRepository.save(leaveRequest);
         if (initialStatus == LeaveStatus.APPROVED) {
-            syncApprovedLeaveToAttendance(saved, workingDates);
-            publishDecisionEvent(saved, "System");
+            lifecycleCoordinator.syncApprovedAttendance(saved, workingDates);
+            lifecycleCoordinator.publishDecisionEvent(saved, "System");
         }
         return leaveMapper.toRequestDto(saved);
     }
 
     public LeaveRequestDto approve(Long id, LeaveDecisionRequest request, EmployeeUserDetails currentUser) {
+        accessPolicy.requireAdmin(currentUser, "Only admins can approve or reject leave requests");
         LeaveRequest leaveRequest = leaveRequestRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("LeaveRequest", "id", id));
 
-        checkCanApproveOrReject(currentUser);
-
-        if (leaveRequest.getStatus() != LeaveStatus.PENDING) {
-            throw new IllegalStateException("Only pending leave requests can be approved");
-        }
-
-        LeaveBalance balance = leaveBalanceRepository.findByEmployeeIdAndLeaveTypeAndLeaveYear(
-                        leaveRequest.getEmployee().getId(),
-                        leaveRequest.getLeaveType(),
-                        leaveRequest.getStartDate().getYear())
-                .orElseThrow(() -> new ResourceNotFoundException("LeaveBalance", "employeeId", leaveRequest.getEmployee().getId()));
-
-        BigDecimal newPending = balance.getPendingDays().subtract(leaveRequest.getTotalDays()).max(BigDecimal.ZERO);
-        balance.setPendingDays(newPending);
-        balance.setUsedDays(balance.getUsedDays().add(leaveRequest.getTotalDays()));
-        leaveBalanceRepository.save(balance);
-
-        Admin approverAdmin = adminRepository.findById(currentUser.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Admin", "id", currentUser.getId()));
-        leaveRequest.setApprover(null);
-        leaveRequest.setApproverAdmin(approverAdmin);
-        String approverName = approverAdmin.getName();
-
-        String decisionNotes = null;
-        if (request != null) {
-            decisionNotes = trimToNull(request.getDecisionNotes());
-        }
-
-        leaveRequest.setStatus(LeaveStatus.APPROVED);
-        leaveRequest.setDecisionNotes(decisionNotes);
-        leaveRequest.setDecidedAt(Instant.now());
-
-        LeaveRequest saved = leaveRequestRepository.save(leaveRequest);
-        syncApprovedLeaveToAttendance(saved, getWorkingDates(saved.getStartDate(), saved.getEndDate()));
-        publishDecisionEvent(saved, approverName);
+        LeaveRequestState state = leaveStateRegistry.getState(leaveRequest.getStatus());
+        String decisionNotes = request != null ? StringNormalizer.trimToNull(request.getDecisionNotes()) : null;
+        LeaveRequest saved = state.approve(leaveRequest, currentUser.getId(), decisionNotes, lifecycleCoordinator);
         return leaveMapper.toRequestDto(saved);
     }
 
     public LeaveRequestDto reject(Long id, LeaveDecisionRequest request, EmployeeUserDetails currentUser) {
+        accessPolicy.requireAdmin(currentUser, "Only admins can approve or reject leave requests");
         LeaveRequest leaveRequest = leaveRequestRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("LeaveRequest", "id", id));
 
-        checkCanApproveOrReject(currentUser);
-
-        if (leaveRequest.getStatus() != LeaveStatus.PENDING) {
-            throw new IllegalStateException("Only pending leave requests can be rejected");
-        }
-
-        LeaveBalance balance = leaveBalanceRepository.findByEmployeeIdAndLeaveTypeAndLeaveYear(
-                        leaveRequest.getEmployee().getId(),
-                        leaveRequest.getLeaveType(),
-                        leaveRequest.getStartDate().getYear())
-                .orElseThrow(() -> new ResourceNotFoundException("LeaveBalance", "employeeId", leaveRequest.getEmployee().getId()));
-
-        BigDecimal newPending = balance.getPendingDays().subtract(leaveRequest.getTotalDays()).max(BigDecimal.ZERO);
-        balance.setPendingDays(newPending);
-        leaveBalanceRepository.save(balance);
-
-        Admin approverAdmin = adminRepository.findById(currentUser.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Admin", "id", currentUser.getId()));
-        leaveRequest.setApprover(null);
-        leaveRequest.setApproverAdmin(approverAdmin);
-        String approverName = approverAdmin.getName();
-
-        String decisionNotes = null;
-        if (request != null) {
-            decisionNotes = trimToNull(request.getDecisionNotes());
-        }
-
-        leaveRequest.setStatus(LeaveStatus.REJECTED);
-        leaveRequest.setDecisionNotes(decisionNotes);
-        leaveRequest.setDecidedAt(Instant.now());
-
-        LeaveRequest saved = leaveRequestRepository.save(leaveRequest);
-        publishDecisionEvent(saved, approverName);
+        LeaveRequestState state = leaveStateRegistry.getState(leaveRequest.getStatus());
+        String decisionNotes = request != null ? StringNormalizer.trimToNull(request.getDecisionNotes()) : null;
+        LeaveRequest saved = state.reject(leaveRequest, currentUser.getId(), decisionNotes, lifecycleCoordinator);
         return leaveMapper.toRequestDto(saved);
     }
 
@@ -306,35 +212,14 @@ public class LeaveService {
         LeaveRequest leaveRequest = leaveRequestRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("LeaveRequest", "id", id));
 
-        boolean isOwner = !currentUser.isAdmin() && leaveRequest.getEmployee().getId().equals(currentUser.getId());
-        if (!isOwner && !currentUser.isAdmin()) {
-            throw new AccessDeniedException("You do not have permission to cancel this leave request");
-        }
+        accessPolicy.requireAdminOrSelf(
+                leaveRequest.getEmployee().getId(),
+                currentUser,
+                "You do not have permission to cancel this leave request");
 
-        LeaveStatus currentStatus = leaveRequest.getStatus();
-        if (currentStatus != LeaveStatus.PENDING && currentStatus != LeaveStatus.APPROVED) {
-            throw new IllegalStateException("Only pending or approved leave requests can be cancelled");
-        }
-        if (currentStatus == LeaveStatus.APPROVED && leaveRequest.getStartDate().isBefore(LocalDate.now())) {
-            throw new IllegalStateException("Cannot cancel an approved leave that has already started");
-        }
-
-        LeaveBalance balance = leaveBalanceRepository.findByEmployeeIdAndLeaveTypeAndLeaveYear(
-                        leaveRequest.getEmployee().getId(),
-                        leaveRequest.getLeaveType(),
-                        leaveRequest.getStartDate().getYear())
-                .orElseThrow(() -> new ResourceNotFoundException("LeaveBalance", "employeeId", leaveRequest.getEmployee().getId()));
-
-        if (currentStatus == LeaveStatus.PENDING) {
-            balance.setPendingDays(balance.getPendingDays().subtract(leaveRequest.getTotalDays()).max(BigDecimal.ZERO));
-        } else {
-            balance.setUsedDays(balance.getUsedDays().subtract(leaveRequest.getTotalDays()).max(BigDecimal.ZERO));
-            removeSyncedLeaveAttendance(leaveRequest);
-        }
-        leaveBalanceRepository.save(balance);
-
-        leaveRequest.setStatus(LeaveStatus.CANCELLED);
-        return leaveMapper.toRequestDto(leaveRequestRepository.save(leaveRequest));
+        LeaveRequestState state = leaveStateRegistry.getState(leaveRequest.getStatus());
+        LeaveRequest saved = state.cancel(leaveRequest, lifecycleCoordinator);
+        return leaveMapper.toRequestDto(saved);
     }
 
     @Transactional(readOnly = true)
@@ -353,21 +238,31 @@ public class LeaveService {
                 .map(leaveMapper::toRequestDto);
     }
 
-    private void publishDecisionEvent(LeaveRequest leaveRequest, String approverName) {
-        Employee emp = leaveRequest.getEmployee();
-        eventPublisher.publishEvent(LeaveDecisionEvent.builder()
-                .leaveRequestId(leaveRequest.getId())
-                .employeeId(emp.getId())
-                .employeeName(emp.getName())
-                .employeeEmail(emp.getEmail())
-                .leaveType(leaveRequest.getLeaveType())
-                .startDate(leaveRequest.getStartDate())
-                .endDate(leaveRequest.getEndDate())
-                .totalDays(leaveRequest.getTotalDays())
-                .status(leaveRequest.getStatus())
-                .approverName(approverName)
-                .decisionNotes(leaveRequest.getDecisionNotes())
-                .build());
+    private Long resolveApplicantEmployeeId(ApplyLeaveRequest request, EmployeeUserDetails currentUser) {
+        Long requestedEmployeeId = request.getEmployeeId();
+        if (requestedEmployeeId == null) {
+            if (currentUser.isAdmin()) {
+                throw new IllegalArgumentException("employeeId is required when applying for leave as an admin");
+            }
+            return currentUser.getId();
+        }
+        accessPolicy.requireAdminOrSelf(
+                requestedEmployeeId,
+                currentUser,
+                "You do not have permission to apply leave for another employee");
+        return requestedEmployeeId;
+    }
+
+    private void validateLeaveDateRange(LocalDate startDate, LocalDate endDate, boolean halfDay) {
+        if (endDate.isBefore(startDate)) {
+            throw new IllegalArgumentException("End date must not be before start date");
+        }
+        if (halfDay && !startDate.equals(endDate)) {
+            throw new IllegalArgumentException("Half-day leave must start and end on the same date");
+        }
+        if (startDate.getYear() != endDate.getYear()) {
+            throw new IllegalArgumentException("Leave requests cannot span across calendar years");
+        }
     }
 
     private LeaveBalance getOrCreateBalance(Employee employee, LeaveType leaveType, int year, LeavePolicy policy) {
@@ -395,82 +290,5 @@ public class LeaveService {
                 .pendingDays(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
                 .build();
         return leaveBalanceRepository.save(created);
-    }
-
-    private List<LocalDate> getWorkingDates(LocalDate startDate, LocalDate endDate) {
-        Set<LocalDate> holidays = holidayRepository.findByHolidayDateBetween(startDate, endDate).stream()
-                .map(Holiday::getHolidayDate)
-                .collect(Collectors.toSet());
-
-        List<LocalDate> workingDates = new ArrayList<>();
-        for (LocalDate d = startDate; !d.isAfter(endDate); d = d.plusDays(1)) {
-            DayOfWeek dow = d.getDayOfWeek();
-            if (dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY && !holidays.contains(d)) {
-                workingDates.add(d);
-            }
-        }
-        return workingDates;
-    }
-
-    private void syncApprovedLeaveToAttendance(LeaveRequest leaveRequest, List<LocalDate> workingDates) {
-        String note = "Approved " + leaveRequest.getLeaveType();
-        if (leaveRequest.isHalfDay()) {
-            note = note + " (Half Day)";
-        }
-
-        for (LocalDate date : workingDates) {
-            Optional<Attendance> existingOpt = attendanceRepository.findByEmployeeIdAndDate(
-                    leaveRequest.getEmployee().getId(), date);
-            if (existingOpt.isEmpty()) {
-                attendanceRepository.save(Attendance.builder()
-                        .employee(leaveRequest.getEmployee())
-                        .date(date)
-                        .status(AttendanceStatus.ON_LEAVE)
-                        .notes(note)
-                        .markedBy(LEAVE_ATTENDANCE_MARKER)
-                        .build());
-            } else {
-                Attendance existing = existingOpt.get();
-                if (existing.getStatus() == AttendanceStatus.ABSENT || !leaveRequest.isHalfDay()) {
-                    existing.setStatus(AttendanceStatus.ON_LEAVE);
-                    existing.setNotes(note);
-                    existing.setMarkedBy(LEAVE_ATTENDANCE_MARKER);
-                    attendanceRepository.save(existing);
-                }
-            }
-        }
-    }
-
-    private void removeSyncedLeaveAttendance(LeaveRequest leaveRequest) {
-        List<Attendance> leaveAttendances = attendanceRepository.findByEmployeeIdAndDateBetweenAndStatus(
-                leaveRequest.getEmployee().getId(),
-                leaveRequest.getStartDate(),
-                leaveRequest.getEndDate(),
-                AttendanceStatus.ON_LEAVE);
-
-        List<Attendance> toDelete = leaveAttendances.stream()
-                .filter(a -> LEAVE_ATTENDANCE_MARKER.equals(a.getMarkedBy()))
-                .toList();
-
-        if (!toDelete.isEmpty()) {
-            attendanceRepository.deleteAll(toDelete);
-        }
-    }
-
-    private void checkCanApproveOrReject(EmployeeUserDetails currentUser) {
-        if (!currentUser.isAdmin()) {
-            throw new AccessDeniedException("Only admins can approve or reject leave requests");
-        }
-    }
-
-    private String trimToNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        if (trimmed.isEmpty()) {
-            return null;
-        }
-        return trimmed;
     }
 }

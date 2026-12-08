@@ -4,6 +4,12 @@ spring:
   profiles:
     default: local
 
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/employee-management}
+
   jackson:
     default-property-inclusion: non_null
 
@@ -25,14 +31,19 @@ spring:
         default-page-size: 10
         max-page-size: 100
 
-security:
-  jwt:
-    secret: ${JWT_SECRET:ZGV2LW9ubHktc2VjcmV0LWNoYW5nZS1tZS1pbi1wcm9kdWN0aW9uLTEyMzQ1Ng==}
-    access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:900000}
-    issuer: ${JWT_ISSUER:employee-management}
+keycloak:
+  admin:
+    enabled: ${KEYCLOAK_ADMIN_ENABLED:false}
+    server-url: ${KEYCLOAK_SERVER_URL:http://localhost:8080}
+    realm: ${KEYCLOAK_REALM:employee-management}
+    client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:employee-management-admin}
+    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}
+    scope: ${KEYCLOAK_ADMIN_SCOPE:}
+    employee-role: ${KEYCLOAK_EMPLOYEE_ROLE:EMPLOYEE}
+    default-employee-password: ${KEYCLOAK_DEFAULT_EMPLOYEE_PASSWORD:}
 
 server:
-  port: 8080
+  port: 9090
   servlet:
     context-path: /api
   error:

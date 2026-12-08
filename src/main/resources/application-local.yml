@@ -16,6 +16,12 @@ spring:
       hibernate:
         format_sql: true
 
+keycloak:
+  admin:
+    enabled: ${KEYCLOAK_ADMIN_ENABLED:true}
+    client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:employee-management-admin}
+    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:ef7ZcpiIVAvG4HLBSlcSkrx4WZ3lfnDY1mMZY7HvuBoete7IkpYTvyMZwWYcNnGIbOvKZZ3yaUalOa9tqh4HCK}
+
 attendance:
   late-threshold: ${ATTENDANCE_LATE_THRESHOLD:09:00:00}
   standard-work-minutes: ${ATTENDANCE_STANDARD_WORK_MINUTES:480}

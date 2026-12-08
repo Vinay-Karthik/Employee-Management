@@ -43,7 +43,14 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     @Cacheable(cacheNames = "users", key = "#username", unless = "#result == null")
     Optional<Employee> findByUsername(String username);
 
+    @Cacheable(cacheNames = "users", key = "'kc:' + #keycloakId", unless = "#result == null")
+    Optional<Employee> findByKeycloakId(String keycloakId);
+
     boolean existsByUsername(String username);
+
+    boolean existsByKeycloakId(String keycloakId);
+
+    boolean existsByKeycloakIdAndIdNot(String keycloakId, Long id);
 
     boolean existsByEmailIgnoreCase(String email);
 

@@ -15,7 +15,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,9 +34,9 @@ public class EmployeeService {
     private final LeaveBalanceRepository leaveBalanceRepository;
     private final SalaryStructureRepository salaryStructureRepository;
     private final PayslipRepository payslipRepository;
-    private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
     private final EmployeeMapper employeeMapper;
+    private final KeycloakUserProvisioningService keycloakUserProvisioningService;
 
     @Transactional(readOnly = true)
     public Page<EmployeeDto> getAll(Pageable pageable, EmployeeUserDetails currentUser) {
@@ -57,13 +56,17 @@ public class EmployeeService {
         return employeeMapper.toDto(employee);
     }
 
-    @CacheEvict(cacheNames = "departments",allEntries = true)
+    @CacheEvict(cacheNames = "departments", allEntries = true)
     @Transactional
     public EmployeeDto create(CreateEmployeeRequest request) {
+        String keycloakId = trimToNull(request.getKeycloakId());
         String username = request.getUsername().trim();
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
         String employeeCode = normalizeCode(request.getEmployeeCode());
 
+        if (keycloakId != null && (employeeRepository.existsByKeycloakId(keycloakId) || adminRepository.existsByKeycloakId(keycloakId))) {
+            throw new DuplicateResourceException("Keycloak ID is already linked to another user");
+        }
         if (employeeRepository.existsByUsername(username) || adminRepository.existsByUsername(username)) {
             throw new DuplicateResourceException("Username is already taken");
         }
@@ -85,40 +88,59 @@ public class EmployeeService {
             employmentType = request.getEmploymentType();
         }
 
-        Employee e = Employee.builder()
-                .employeeCode(employeeCode)
-                .username(username)
-                .name(request.getName().trim())
-                .email(email)
-                .phone(trimToNull(request.getPhone()))
-                .jobTitle(trimToNull(request.getJobTitle()))
-                .password(passwordEncoder.encode(request.getPassword()))
-                .role(Role.ROLE_EMPLOYEE)
-                .employmentType(employmentType)
-                .employmentStatus(EmploymentStatus.ACTIVE)
-                .enabled(true)
-                .hireDate(request.getHireDate())
-                .department(dept)
-                .build();
-
-        Employee savedEmployee = employeeRepository.save(e);
-        if (savedEmployee.getEmployeeCode() == null) {
-            savedEmployee.setEmployeeCode(String.format("EMP-%05d", savedEmployee.getId()));
-            savedEmployee = employeeRepository.save(savedEmployee);
+        boolean createdInKeycloak = false;
+        if (keycloakId == null && keycloakUserProvisioningService.isEnabled()) {
+            keycloakId = keycloakUserProvisioningService.createEmployeeUser(
+                    username,
+                    request.getName().trim(),
+                    email,
+                    trimToNull(request.getPassword())
+            );
+            createdInKeycloak = true;
         }
 
-        eventPublisher.publishEvent(
-                new EmployeeCreatedEvent(
-                        savedEmployee.getId(),
-                        savedEmployee.getUsername(),
-                        savedEmployee.getName(),
-                        savedEmployee.getEmail()));
+        try {
+            Employee e = Employee.builder()
+                    .keycloakId(keycloakId)
+                    .employeeCode(employeeCode)
+                    .username(username)
+                    .name(request.getName().trim())
+                    .email(email)
+                    .phone(trimToNull(request.getPhone()))
+                    .jobTitle(trimToNull(request.getJobTitle()))
+                    .role(Role.ROLE_EMPLOYEE)
+                    .employmentType(employmentType)
+                    .employmentStatus(EmploymentStatus.ACTIVE)
+                    .enabled(true)
+                    .hireDate(request.getHireDate())
+                    .department(dept)
+                    .build();
 
-        return employeeMapper.toDto(savedEmployee);
+            Employee savedEmployee = employeeRepository.save(e);
+            if (savedEmployee.getEmployeeCode() == null) {
+                savedEmployee.setEmployeeCode(String.format("EMP-%05d", savedEmployee.getId()));
+                savedEmployee = employeeRepository.save(savedEmployee);
+            }
+
+            eventPublisher.publishEvent(
+                    new EmployeeCreatedEvent(
+                            savedEmployee.getId(),
+                            savedEmployee.getUsername(),
+                            savedEmployee.getName(),
+                            savedEmployee.getEmail()));
+
+            return employeeMapper.toDto(savedEmployee);
+        } catch (RuntimeException ex) {
+            if (createdInKeycloak && keycloakId != null) {
+                keycloakUserProvisioningService.deleteUserQuietly(keycloakId);
+            }
+            throw ex;
+        }
     }
 
     @Caching(evict = {
             @CacheEvict(cacheNames = "users", key = "#result.username"),
+            @CacheEvict(cacheNames = "users", key = "'kc:' + #result.keycloakId", condition = "#result.keycloakId != null"),
             @CacheEvict(cacheNames = "departments", allEntries = true)
     })
     @Transactional
@@ -135,12 +157,19 @@ public class EmployeeService {
 
     @Caching(evict = {
             @CacheEvict(cacheNames = "users", key = "#result.username"),
+            @CacheEvict(cacheNames = "users", key = "'kc:' + #result.keycloakId", condition = "#result.keycloakId != null"),
             @CacheEvict(cacheNames = "departments", allEntries = true)
     })
     @Transactional
     public EmployeeDto update(Long id, UpdateEmployeeRequest request) {
         Employee e = employeeRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", id));
+
+        String keycloakId = trimToNull(request.getKeycloakId());
+        if (keycloakId != null && (employeeRepository.existsByKeycloakIdAndIdNot(keycloakId, id)
+                || adminRepository.existsByKeycloakId(keycloakId))) {
+            throw new DuplicateResourceException("Keycloak ID is already linked to another user");
+        }
 
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
         if (employeeRepository.existsByEmailIgnoreCaseAndIdNot(email, id)
@@ -159,6 +188,9 @@ public class EmployeeService {
                     .orElseThrow(() -> new ResourceNotFoundException("Department", "id", request.getDepartmentId()));
         }
 
+        if (keycloakId != null) {
+            e.setKeycloakId(keycloakId);
+        }
         if (employeeCode != null) {
             e.setEmployeeCode(employeeCode);
         }
@@ -172,11 +204,16 @@ public class EmployeeService {
             e.setEmploymentType(request.getEmploymentType());
         }
 
-        return employeeMapper.toDto(employeeRepository.save(e));
+        Employee saved = employeeRepository.save(e);
+        if (saved.getKeycloakId() != null) {
+            keycloakUserProvisioningService.updateEmployeeUser(saved.getKeycloakId(), saved.getName(), saved.getEmail());
+        }
+        return employeeMapper.toDto(saved);
     }
 
     @Caching(evict = {
             @CacheEvict(cacheNames = "users", key = "#result.username"),
+            @CacheEvict(cacheNames = "users", key = "'kc:' + #result.keycloakId", condition = "#result.keycloakId != null"),
             @CacheEvict(cacheNames = "departments", allEntries = true)
     })
     @Transactional
@@ -189,7 +226,6 @@ public class EmployeeService {
 
         if (newStatus == EmploymentStatus.TERMINATED) {
             e.setEnabled(false);
-            e.setTokenVersion(e.getTokenVersion() + 1);
             LocalDate terminationDate = LocalDate.now();
             if (request.getTerminationDate() != null) {
                 terminationDate = request.getTerminationDate();
@@ -201,19 +237,22 @@ public class EmployeeService {
                 enabled = request.getEnabled();
             }
             e.setEnabled(enabled);
-            if (!enabled) {
-                e.setTokenVersion(e.getTokenVersion() + 1);
-            }
             if (newStatus == EmploymentStatus.ACTIVE) {
                 e.setTerminationDate(null);
             }
         }
 
         Employee saved = employeeRepository.save(e);
+        if (saved.getKeycloakId() != null) {
+            keycloakUserProvisioningService.updateUserEnabled(saved.getKeycloakId(), saved.isEnabled());
+        }
         return employeeMapper.toDto(saved);
     }
 
-    @CacheEvict(cacheNames = "users", key = "#result.username")
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "users", key = "#result.username"),
+            @CacheEvict(cacheNames = "users", key = "'kc:' + #result.keycloakId", condition = "#result.keycloakId != null")
+    })
     @Transactional
     public EmployeeDto updateMyProfile(UpdateProfileRequest request, EmployeeUserDetails currentUser) {
         if (currentUser.isAdmin()) {
@@ -231,25 +270,11 @@ public class EmployeeService {
         e.setName(request.getName().trim());
         e.setEmail(email);
         e.setPhone(trimToNull(request.getPhone()));
-        return employeeMapper.toDto(employeeRepository.save(e));
-    }
-
-    @CacheEvict(cacheNames = "users", key = "#currentUser.username")
-    @Transactional
-    public void changeMyPassword(ChangePasswordRequest request, EmployeeUserDetails currentUser) {
-        if (currentUser.isAdmin()) {
-            throw new AccessDeniedException("Admins should change their password via /auth/change-password");
+        Employee saved = employeeRepository.save(e);
+        if (saved.getKeycloakId() != null) {
+            keycloakUserProvisioningService.updateEmployeeUser(saved.getKeycloakId(), saved.getName(), saved.getEmail());
         }
-        Employee e = employeeRepository.findByIdWithDetails(currentUser.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", currentUser.getId()));
-
-        if (!passwordEncoder.matches(request.getCurrentPassword(), e.getPassword())) {
-            throw new IllegalArgumentException("Current password is incorrect");
-        }
-
-        e.setPassword(passwordEncoder.encode(request.getNewPassword()));
-        e.setTokenVersion(e.getTokenVersion() + 1);
-        employeeRepository.save(e);
+        return employeeMapper.toDto(saved);
     }
 
     @Caching(evict = {
@@ -258,9 +283,8 @@ public class EmployeeService {
     })
     @Transactional
     public void delete(Long id) {
-        if (!employeeRepository.existsById(id)) {
-            throw new ResourceNotFoundException("Employee", "id", id);
-        }
+        Employee employee = employeeRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", id));
         if (attendanceRepository.existsByEmployeeId(id)) {
             throw new IllegalStateException("Cannot delete employee with attendance records");
         }
@@ -270,9 +294,13 @@ public class EmployeeService {
         if (payslipRepository.existsByEmployeeId(id)) {
             throw new IllegalStateException("Cannot delete employee with payroll payslips");
         }
+        String keycloakId = employee.getKeycloakId();
         salaryStructureRepository.deleteByEmployeeId(id);
         leaveBalanceRepository.deleteByEmployeeId(id);
         employeeRepository.deleteById(id);
+        if (keycloakId != null) {
+            keycloakUserProvisioningService.deleteUserQuietly(keycloakId);
+        }
     }
 
     private String normalizeCode(String code) {

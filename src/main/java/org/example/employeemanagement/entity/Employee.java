@@ -15,12 +15,15 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 @SuperBuilder
-@ToString(exclude = {"password", "department", "attendances"})
-public class Employee extends AuditableEntity {
+@ToString(exclude = {"department", "attendances"})
+public class Employee extends AuditableEntity implements SystemUser {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "keycloak_id", unique = true, length = 100)
+    private String keycloakId;
 
     @Column(name = "employee_code", unique = true, length = 30)
     private String employeeCode;
@@ -40,9 +43,6 @@ public class Employee extends AuditableEntity {
     @Column(name = "job_title", length = 100)
     private String jobTitle;
 
-    @Column(name = "password_hash", nullable = false, length = 100)
-    private String password;
-
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false, length = 20)
     @Builder.Default
@@ -61,10 +61,6 @@ public class Employee extends AuditableEntity {
     @Column(name = "enabled", nullable = false)
     @Builder.Default
     private boolean enabled = true;
-
-    @Column(name = "token_version", nullable = false)
-    @Builder.Default
-    private int tokenVersion = 0;
 
     @Column(name = "hire_date", nullable = false)
     private LocalDate hireDate;

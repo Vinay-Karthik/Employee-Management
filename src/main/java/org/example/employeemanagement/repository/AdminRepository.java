@@ -13,7 +13,12 @@ public interface AdminRepository extends JpaRepository<Admin, Long> {
     @Cacheable(cacheNames = "admins", key = "#username", unless = "#result == null")
     Optional<Admin> findByUsername(String username);
 
+    @Cacheable(cacheNames = "admins", key = "'kc:' + #keycloakId", unless = "#result == null")
+    Optional<Admin> findByKeycloakId(String keycloakId);
+
     boolean existsByUsername(String username);
+
+    boolean existsByKeycloakId(String keycloakId);
 
     boolean existsByEmailIgnoreCase(String email);
 

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.example.employeemanagement.entity.*;
 import org.example.employeemanagement.repository.*;
+import org.example.employeemanagement.security.TestKeycloakJwtSupport;
 import org.example.employeemanagement.service.AttendanceService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,7 +14,6 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -34,15 +34,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class Phase2AttendanceHolidaysIntegrationTest {
 
     private static final String AUTHORIZATION = "Authorization";
+    private static final String ADMIN_KC_ID = "kc-admin-p2";
 
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    @Autowired
-    private PasswordEncoder passwordEncoder;
 
     @Autowired
     private AdminRepository adminRepository;
@@ -68,20 +66,20 @@ class Phase2AttendanceHolidaysIntegrationTest {
     private String adminToken;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         cleanAllData();
 
         adminRepository.save(Admin.builder()
+                .keycloakId(ADMIN_KC_ID)
                 .username("admin")
                 .name("Admin")
                 .email("admin@example.com")
-                .password(passwordEncoder.encode("adminpass123"))
                 .role(Role.ROLE_ADMIN)
                 .enabled(true)
                 .createdAt(Instant.now())
                 .build());
 
-        adminToken = login("admin", "adminpass123");
+        adminToken = TestKeycloakJwtSupport.token(ADMIN_KC_ID, "ADMIN");
     }
 
     @AfterEach
@@ -104,8 +102,8 @@ class Phase2AttendanceHolidaysIntegrationTest {
 
     @Test
     void checkOutComputesWorkMinutesOvertimeAndHalfDayStatusAndBlocksTerminated() throws Exception {
-        long empId = createEmployee("alice", "Alice", "alice@example.com", "2025-01-10", null);
-        String aliceToken = login("alice", "password123");
+        long empId = createEmployee("kc-alice", "alice", "Alice", "alice@example.com", "2025-01-10", null);
+        String aliceToken = TestKeycloakJwtSupport.token("kc-alice", "EMPLOYEE");
 
         // Regular day with 90 minutes overtime: 08:45 -> 18:15 = 570 minutes
         mockMvc.perform(post("/attendance/check-in")
@@ -176,10 +174,10 @@ class Phase2AttendanceHolidaysIntegrationTest {
         long engId = createDepartment("Engineering", "ENG");
         long hrId = createDepartment("HR", "HR");
 
-        long devId = createEmployee("dev1", "Dev One", "dev1@example.com", "2025-01-01", engId);
-        long hrEmpId = createEmployee("hr1", "HR One", "hr1@example.com", "2025-01-01", hrId);
+        long devId = createEmployee("kc-dev1", "dev1", "Dev One", "dev1@example.com", "2025-01-01", engId);
+        long hrEmpId = createEmployee("kc-hr1", "hr1", "HR One", "hr1@example.com", "2025-01-01", hrId);
 
-        String devToken = login("dev1", "password123");
+        String devToken = TestKeycloakJwtSupport.token("kc-dev1", "EMPLOYEE");
 
         // Non-admin cannot create manual attendance
         mockMvc.perform(post("/attendance/manual")
@@ -262,9 +260,9 @@ class Phase2AttendanceHolidaysIntegrationTest {
 
     @Test
     void holidaysCrudMonthlySummaryAndAbsentSchedulerWork() throws Exception {
-        long empId = createEmployee("bob", "Bob Builder", "bob@example.com", "2025-01-01", null);
-        long newHireId = createEmployee("newhire", "New Hire", "newhire@example.com", "2026-12-01", null);
-        String bobToken = login("bob", "password123");
+        long empId = createEmployee("kc-bob", "bob", "Bob Builder", "bob@example.com", "2025-01-01", null);
+        long newHireId = createEmployee("kc-newhire", "newhire", "New Hire", "newhire@example.com", "2026-12-01", null);
+        String bobToken = TestKeycloakJwtSupport.token("kc-bob", "EMPLOYEE");
 
         // November 2026 has 21 weekdays (Nov 1 is Sunday, Nov 30 is Monday).
         // Create 1 weekday holiday on 2026-11-26 (Thanksgiving Thursday) -> workingDaysInMonth becomes 20.
@@ -389,12 +387,12 @@ class Phase2AttendanceHolidaysIntegrationTest {
         return body(result).get("department_id").asLong();
     }
 
-    private long createEmployee(String username, String name, String email, String hireDate, Long departmentId) throws Exception {
+    private long createEmployee(String keycloakId, String username, String name, String email, String hireDate, Long departmentId) throws Exception {
         Map<String, Object> payload;
         if (departmentId == null) {
-            payload = Map.of("username", username, "name", name, "email", email, "password", "password123", "hireDate", hireDate);
+            payload = Map.of("keycloakId", keycloakId, "username", username, "name", name, "email", email, "hireDate", hireDate);
         } else {
-            payload = Map.of("username", username, "name", name, "email", email, "password", "password123", "hireDate", hireDate, "departmentId", departmentId);
+            payload = Map.of("keycloakId", keycloakId, "username", username, "name", name, "email", email, "hireDate", hireDate, "departmentId", departmentId);
         }
 
         MvcResult result = mockMvc.perform(post("/employees")
@@ -404,17 +402,6 @@ class Phase2AttendanceHolidaysIntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn();
         return body(result).get("employee_Id").asLong();
-    }
-
-    private String login(String username, String password) throws Exception {
-        MvcResult result = mockMvc.perform(post("/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "username", username,
-                                "password", password))))
-                .andExpect(status().isOk())
-                .andReturn();
-        return body(result).get("accessToken").asText();
     }
 
     private JsonNode body(MvcResult result) throws Exception {

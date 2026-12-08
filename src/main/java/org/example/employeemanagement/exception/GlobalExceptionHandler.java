@@ -39,6 +39,16 @@ public class GlobalExceptionHandler {
                         .build());
     }
 
+    @ExceptionHandler(KeycloakProvisioningException.class)
+    public ResponseEntity<ErrorResponse> handleKeycloakProvisioning(KeycloakProvisioningException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(ErrorResponse.builder()
+                        .status(HttpStatus.BAD_GATEWAY.value())
+                        .error("Bad Gateway")
+                        .message(ex.getMessage())
+                        .build());
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ErrorResponse> handleIllegalState(IllegalStateException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
@@ -130,26 +140,6 @@ public class GlobalExceptionHandler {
                         .status(HttpStatus.UNAUTHORIZED.value())
                         .error("Unauthorized")
                         .message(message)
-                        .build());
-    }
-
-    @ExceptionHandler(ExpiredJwtTimeException.class)
-    public ResponseEntity<ErrorResponse> handleExpiredJwt(ExpiredJwtTimeException ex) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ErrorResponse.builder()
-                        .status(HttpStatus.UNAUTHORIZED.value())
-                        .error("Unauthorized")
-                        .message(ex.getMessage())
-                        .build());
-    }
-
-    @ExceptionHandler(InvalidJwtException.class)
-    public ResponseEntity<ErrorResponse> handleInvalidJwt(InvalidJwtException ex) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ErrorResponse.builder()
-                        .status(HttpStatus.UNAUTHORIZED.value())
-                        .error("Unauthorized")
-                        .message(ex.getMessage())
                         .build());
     }
 }

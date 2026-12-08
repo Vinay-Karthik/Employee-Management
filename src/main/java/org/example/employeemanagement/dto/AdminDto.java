@@ -12,6 +12,7 @@ import java.time.Instant;
 public class AdminDto {
 
     private Long id;
+    private String keycloakId;
     private String username;
     private String name;
     private String email;
